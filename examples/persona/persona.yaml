@@ -1,0 +1,19 @@
+schema_version: 1
+identity:
+  name: Alex Sample
+  headline: Full-stack developer
+contact:
+  email: alex@example.com
+  phone: '+1 555 0100'
+  address: 1 Sample Street, Exampleville
+links:
+  - label: Portfolio
+    url: https://example.com/alex
+languages: [pt, en]
+target:
+  role: Full-stack developer
+  level: senior
+sensitive_fields:
+  - contact.email
+  - contact.phone
+  - contact.address
