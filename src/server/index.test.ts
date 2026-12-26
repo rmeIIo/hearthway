@@ -1,9 +1,13 @@
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, expect, test } from 'vitest';
-import { createServer } from './index.js';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { createServer, start } from './index.js';
+import { createLogger } from './logger.js';
 
-const server = createServer();
+const lines: string[] = [];
+const server = createServer({
+  logger: createLogger({ secrets: [], sink: (line) => lines.push(line) }),
+});
 let base: string;
 
 beforeAll(async () => {
@@ -27,4 +31,39 @@ test('GET /health returns ok', async () => {
 test('unknown path returns 404', async () => {
   const res = await fetch(`${base}/nope`);
   expect(res.status).toBe(404);
+});
+
+test('logs each request without query string or headers', async () => {
+  lines.length = 0;
+  await fetch(`${base}/nope?x=SEGREDO`, {
+    headers: { authorization: 'Bearer SEGREDO' },
+  });
+
+  await vi.waitFor(() =>
+    expect(lines.map((l) => JSON.parse(l))).toContainEqual(
+      expect.objectContaining({
+        msg: 'http.request',
+        method: 'GET',
+        path: '/nope',
+        status: 404,
+        duration_ms: expect.any(Number),
+      }),
+    ),
+  );
+  expect(lines.join('')).not.toContain('SEGREDO');
+});
+
+test('start() refuses an exposed host without the proxy flag', async () => {
+  const out: string[] = [];
+  const started = await start({ HEARTHWAY_HOST: '0.0.0.0' }, (line) =>
+    out.push(line),
+  );
+  const { exitCode } = process;
+  process.exitCode = undefined;
+
+  expect(started).toBeUndefined();
+  expect(exitCode).toBe(1);
+  expect(out.map((l) => JSON.parse(l))).toEqual([
+    expect.objectContaining({ level: 'error', msg: 'config.invalid' }),
+  ]);
 });
