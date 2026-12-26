@@ -1,0 +1,19 @@
+services:
+  hearthway:
+    build: .
+    image: hearthway:local
+    restart: unless-stopped
+    # Loopback only. The app has no login: put an authenticated proxy in front
+    # before exposing it. HEARTHWAY_BEHIND_AUTH_PROXY=true below is only safe
+    # because this published port is not reachable from the network.
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      # Compose creates ./data on the host if missing; the image never ships it.
+      - ./data:/app/data
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      HEARTHWAY_HOST: 0.0.0.0
+      HEARTHWAY_BEHIND_AUTH_PROXY: 'true'
