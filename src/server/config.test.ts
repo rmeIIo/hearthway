@@ -17,6 +17,7 @@ describe('loadConfig', () => {
     expect(loadConfig({})).toEqual({
       host: '127.0.0.1',
       port: 3000,
+      dataDir: 'data',
       behindAuthProxy: false,
       llm: { baseUrl: '', apiKey: '', model: '', dailyCallLimit: 200 },
       matchThreshold: 70,
@@ -25,6 +26,13 @@ describe('loadConfig', () => {
       notify: { webhookUrl: '', ntfyUrl: '' },
       secrets: [],
     });
+  });
+
+  it('reads the data directory, defaulting to data when empty or unset', () => {
+    expect(loadConfig({ HEARTHWAY_DATA_DIR: '/srv/hw' }).dataDir).toBe(
+      '/srv/hw',
+    );
+    expect(loadConfig({ HEARTHWAY_DATA_DIR: '' }).dataDir).toBe('data');
   });
 
   it('finds source flags by name', () => {

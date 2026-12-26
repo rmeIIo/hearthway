@@ -1,13 +1,20 @@
 import { once } from 'node:events';
 import * as http from 'node:http';
-import { pathToFileURL } from 'node:url';
+import { mkdir } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
+import { serveStatic } from './static.js';
+
+// Built layout: dist/server/index.js, frontend in dist/web.
+const defaultWebRoot = fileURLToPath(new URL('../web', import.meta.url));
 
 export function createServer({
   logger,
-}: { logger?: Logger } = {}): http.Server {
-  return http.createServer((req, res) => {
+  webRoot = defaultWebRoot,
+}: { logger?: Logger; webRoot?: string } = {}): http.Server {
+  const serve = serveStatic(webRoot);
+  return http.createServer(async (req, res) => {
     const startedAt = performance.now();
     res.on('close', () => {
       // Path only: query string, headers and body may carry secrets.
@@ -23,6 +30,7 @@ export function createServer({
       res.end(JSON.stringify({ status: 'ok' }));
       return;
     }
+    if (await serve(req, res)) return;
     res.writeHead(404);
     res.end();
   });
@@ -45,9 +53,19 @@ export async function start(
     return;
   }
 
-  const { host, port } = config;
+  const { host, port, dataDir } = config;
   const logger = createLogger({ secrets: config.secrets, sink });
   const server = createServer({ logger });
+  try {
+    await mkdir(dataDir, { recursive: true });
+  } catch (error) {
+    logger.error('data_dir.create_failed', {
+      path: dataDir,
+      error: String(error),
+    });
+    process.exitCode = 1;
+    return;
+  }
   try {
     server.listen(port, host);
     await once(server, 'listening');

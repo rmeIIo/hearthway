@@ -7,6 +7,7 @@ export class ConfigError extends Error {
 export type Config = {
   host: string;
   port: number;
+  dataDir: string;
   behindAuthProxy: boolean;
   llm: {
     baseUrl: string;
@@ -119,6 +120,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     host,
     port: int('HEARTHWAY_PORT', 3000, 1, 65535),
+    dataDir: vars.HEARTHWAY_DATA_DIR ?? 'data',
     behindAuthProxy,
     llm: {
       baseUrl: url('LLM_BASE_URL'),

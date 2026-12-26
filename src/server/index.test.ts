@@ -1,4 +1,7 @@
 import { once } from 'node:events';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { createServer, start } from './index.js';
@@ -28,6 +31,22 @@ test('GET /health returns ok', async () => {
   expect(await res.text()).toBe('{"status":"ok"}');
 });
 
+test('GET / serves index.html from the injected web root', async () => {
+  const webRoot = mkdtempSync(join(tmpdir(), 'hw-web-'));
+  writeFileSync(join(webRoot, 'index.html'), '<h1>Hearthway</h1>');
+  const webServer = createServer({ webRoot });
+  webServer.listen(0, '127.0.0.1');
+  await once(webServer, 'listening');
+  const { port } = webServer.address() as AddressInfo;
+
+  const res = await fetch(`http://127.0.0.1:${port}/`);
+  expect(await res.text()).toBe('<h1>Hearthway</h1>');
+
+  webServer.close();
+  await once(webServer, 'close');
+  rmSync(webRoot, { recursive: true, force: true });
+});
+
 test('unknown path returns 404', async () => {
   const res = await fetch(`${base}/nope`);
   expect(res.status).toBe(404);
@@ -51,6 +70,26 @@ test('logs each request without query string or headers', async () => {
     ),
   );
   expect(lines.join('')).not.toContain('SEGREDO');
+});
+
+test('start() creates a missing data directory', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hw-start-'));
+  const probe = createServer();
+  probe.listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address() as AddressInfo;
+  probe.close();
+  await once(probe, 'close');
+
+  const dataDir = join(root, 'nested', 'data');
+  const started = await start(
+    { HEARTHWAY_PORT: String(port), HEARTHWAY_DATA_DIR: dataDir },
+    () => {},
+  );
+  expect(existsSync(dataDir)).toBe(true);
+
+  await new Promise((done) => started?.close(done));
+  rmSync(root, { recursive: true, force: true });
 });
 
 test('start() refuses an exposed host without the proxy flag', async () => {
