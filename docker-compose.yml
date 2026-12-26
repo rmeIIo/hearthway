@@ -1,12 +1,10 @@
-x-app: &app
-  build: .
-  image: hearthway:local
-
 services:
   # Runs once as root to give the node user (uid 1000) ownership of the bind
   # mount, which Docker creates as root on Linux. The app then starts as node.
+  # Only hearthway builds; data-init reuses its image and never pulls.
   data-init:
-    <<: *app
+    image: hearthway:local
+    pull_policy: never
     user: root
     entrypoint: ['chown', '-R', 'node:node', '/app/data']
     restart: 'no'
@@ -14,7 +12,8 @@ services:
       - ./data:/app/data
 
   hearthway:
-    <<: *app
+    build: .
+    image: hearthway:local
     depends_on:
       data-init:
         condition: service_completed_successfully
