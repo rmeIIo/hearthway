@@ -1,0 +1,16 @@
+export const en = {
+  'app.name': 'Hearthway',
+  'a11y.skipToContent': 'Skip to content',
+  'nav.label': 'Main',
+  'nav.jobs': 'Jobs',
+  'nav.persona': 'Persona',
+  'nav.funnel': 'Funnel',
+  'nav.runs': 'Runs',
+  'page.jobs.title': 'Jobs',
+  'page.persona.title': 'Persona editor',
+  'page.funnel.title': 'Funnel',
+  'page.runs.title': 'Runs',
+  'page.placeholder': 'This screen is not built yet.',
+  'notFound.title': 'Page not found',
+  'notFound.text': 'There is no page at this address.',
+} as const;
