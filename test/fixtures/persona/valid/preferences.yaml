@@ -1,0 +1,12 @@
+schema_version: 1
+location: Exampleville
+remote: any
+level: [mid, senior]
+blocklist: [intern]
+allowlist: [backend, developer]
+weights:
+  required_skills: 40
+  desired_skills: 20
+  seniority: 20
+  domain: 10
+  location: 10

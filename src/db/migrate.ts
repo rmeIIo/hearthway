@@ -6,6 +6,7 @@ export function runMigrations(
   db: DatabaseSync,
   dataDir: string,
   list = migrations,
+  log: (message: string) => void = console.log,
 ): void {
   const current = Number(db.prepare('PRAGMA user_version').get()?.user_version);
   const latest = list.at(-1)?.version ?? 0;
@@ -18,7 +19,7 @@ export function runMigrations(
   // An empty database (version 0) has nothing to protect.
   if (current > 0 && current < latest) {
     const target = backupDataDir(db, dataDir, current, latest);
-    console.log(`copied data directory to ${target}`);
+    log(`copied data directory to ${target}`);
   }
 
   for (const { version, name, sql } of list) {
@@ -37,6 +38,6 @@ export function runMigrations(
       }
       throw error;
     }
-    console.log(`applied migration ${version} (${name})`);
+    log(`applied migration ${version} (${name})`);
   }
 }
