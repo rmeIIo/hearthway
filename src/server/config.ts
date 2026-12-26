@@ -120,8 +120,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     host,
     port: int('HEARTHWAY_PORT', 3000, 1, 65535),
-    dataDir: vars.HEARTHWAY_DATA_DIR ?? 'data',
     behindAuthProxy,
+    dataDir: vars.HEARTHWAY_DATA_DIR ?? 'data',
     llm: {
       baseUrl: url('LLM_BASE_URL'),
       apiKey,

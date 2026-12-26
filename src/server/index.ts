@@ -3,6 +3,8 @@ import * as http from 'node:http';
 import { constants } from 'node:fs';
 import { access, mkdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runMigrations } from '../db/migrate.js';
+import { openDatabase } from '../db/open.js';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { serveStatic } from './static.js';
@@ -75,6 +77,13 @@ export async function start(
       path: dataDir,
       error: String(error),
     });
+    process.exitCode = 1;
+    return;
+  }
+  try {
+    runMigrations(openDatabase(dataDir), dataDir, undefined, logger.info);
+  } catch (error) {
+    logger.error('database.startup_failed', { error: String(error) });
     process.exitCode = 1;
     return;
   }

@@ -1,0 +1,14 @@
+schema_version: 1
+skills:
+  - name: TypeScript
+    level: 5
+    evidence: [acme-api, globex-portal]
+  - name: PostgreSQL
+    level: 4
+    evidence: [globex-reports]
+  - name: Message queues
+    level: 3
+    evidence: [acme-queue]
+  - name: Automated testing
+    level: 4
+    evidence: [acme-tests, globex-portal]

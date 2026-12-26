@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm run check:personal-data
+        env:
+          PERSONAL_DATA_TERMS: ${{ secrets.PERSONAL_DATA_TERMS }}
       - run: npm ci
       - run: npm run lint
       - run: npm test
