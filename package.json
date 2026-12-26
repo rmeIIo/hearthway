@@ -27,7 +27,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "license-checker-rseidelsohn": "^5.0.1",
+    "license-checker-rseidelsohn": "^4.4.2",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.77.0",
