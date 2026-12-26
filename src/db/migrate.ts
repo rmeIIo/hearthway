@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { backupDataDir } from './backup.js';
 import { migrations } from './migrations.js';
 
 export function runMigrations(
@@ -12,6 +13,12 @@ export function runMigrations(
     throw new Error(
       `database is at version ${current}, newer than this app supports (${latest})`,
     );
+  }
+
+  // An empty database (version 0) has nothing to protect.
+  if (current > 0 && current < latest) {
+    const target = backupDataDir(db, dataDir, current, latest);
+    console.log(`copied data directory to ${target}`);
   }
 
   for (const { version, name, sql } of list) {

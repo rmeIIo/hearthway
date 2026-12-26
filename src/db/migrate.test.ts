@@ -1,7 +1,13 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { runMigrations } from './migrate.js';
 import { migrations } from './migrations.js';
@@ -99,4 +105,26 @@ test('a newer database is refused and left alone', () => {
   expect(() => runMigrations(db, dataDir)).toThrow(/newer/);
   expect(pragma('user_version')).toBe(latest + 1);
   expect(tables()).toEqual([]);
+});
+
+test('a pending migration on an existing database copies data/ first', () => {
+  runMigrations(db, dataDir);
+  db.exec("INSERT INTO source (id, enabled) VALUES ('kept', 1)");
+  const backups = join(dataDir, 'backups');
+  mkdirSync(join(backups, 'older'), { recursive: true });
+  const next = {
+    version: latest + 1,
+    name: 'next',
+    sql: 'DELETE FROM source;',
+  };
+
+  runMigrations(db, dataDir, [...migrations, next]);
+
+  const [name] = readdirSync(backups).filter((n) => n !== 'older');
+  expect(name).toMatch(new RegExp(`^pre-v${latest}-to-v${latest + 1}-`));
+  expect(existsSync(join(backups, name, 'backups'))).toBe(false);
+  const copy = new DatabaseSync(join(backups, name, 'hearthway.db'));
+  expect(copy.prepare('SELECT id FROM source').get()?.id).toBe('kept');
+  expect(copy.prepare('PRAGMA user_version').get()?.user_version).toBe(latest);
+  copy.close();
 });
