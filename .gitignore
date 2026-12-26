@@ -2,3 +2,4 @@ thoughts/
 node_modules/
 dist/
 data/
+.vite/

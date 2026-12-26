@@ -1,0 +1,9 @@
+dist
+node_modules
+data
+thoughts
+docs
+package-lock.json
+web/.vite
+.harn
+harn.toml
