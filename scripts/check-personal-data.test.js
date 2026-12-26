@@ -30,7 +30,7 @@ function run({ files, tracked = Object.keys(files), terms }) {
   }
 }
 
-// Not the term of the manual check (zz-fixture-term): this file is tracked.
+// Not the term used to run the check by hand: this file is tracked.
 const term = 'qq-example-term';
 
 test('passes a clean repository', () => {
