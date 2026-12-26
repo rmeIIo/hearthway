@@ -1,4 +1,14 @@
 import { once } from 'node:events';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
@@ -29,6 +39,22 @@ test('GET /health returns ok', async () => {
   expect(await res.text()).toBe('{"status":"ok"}');
 });
 
+test('GET / serves index.html from the injected web root', async () => {
+  const webRoot = mkdtempSync(join(tmpdir(), 'hw-web-'));
+  writeFileSync(join(webRoot, 'index.html'), '<h1>Hearthway</h1>');
+  const webServer = createServer({ webRoot });
+  webServer.listen(0, '127.0.0.1');
+  await once(webServer, 'listening');
+  const { port } = webServer.address() as AddressInfo;
+
+  const res = await fetch(`http://127.0.0.1:${port}/`);
+  expect(await res.text()).toBe('<h1>Hearthway</h1>');
+
+  webServer.close();
+  await once(webServer, 'close');
+  rmSync(webRoot, { recursive: true, force: true });
+});
+
 test('unknown path returns 404', async () => {
   const res = await fetch(`${base}/nope`);
   expect(res.status).toBe(404);
@@ -54,6 +80,59 @@ test('logs each request without query string or headers', async () => {
   expect(lines.join('')).not.toContain('SEGREDO');
 });
 
+test('start() creates a missing data directory', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hw-start-'));
+  const probe = createServer();
+  probe.listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address() as AddressInfo;
+  probe.close();
+  await once(probe, 'close');
+
+  const dataDir = join(root, 'nested', 'data');
+  const started = await start(
+    { HEARTHWAY_PORT: String(port), HEARTHWAY_DATA_DIR: dataDir },
+    () => {},
+  );
+  expect(existsSync(dataDir)).toBe(true);
+
+  await new Promise((done) => started?.close(done));
+  rmSync(root, { recursive: true, force: true });
+});
+
+// Root ignores directory permissions, so the check cannot fail there.
+test.skipIf(process.getuid?.() === 0)(
+  'start() refuses a data directory it cannot write',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'hw-readonly-'));
+    const dataDir = join(root, 'data');
+    mkdirSync(dataDir);
+    chmodSync(dataDir, 0o500);
+    const out: string[] = [];
+    try {
+      // Port 1 is never reached: the write check fails before listening.
+      const started = await start(
+        { HEARTHWAY_PORT: '1', HEARTHWAY_DATA_DIR: dataDir },
+        (line) => out.push(line),
+      );
+      const { exitCode } = process;
+      process.exitCode = undefined;
+
+      expect(started).toBeUndefined();
+      expect(exitCode).toBe(1);
+      expect(out.map((l) => JSON.parse(l))).toEqual([
+        expect.objectContaining({
+          level: 'error',
+          msg: 'data_dir.not_writable',
+        }),
+      ]);
+    } finally {
+      chmodSync(dataDir, 0o700);
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
 test('start() refuses an exposed host without the proxy flag', async () => {
   const out: string[] = [];
   const started = await start({ HEARTHWAY_HOST: '0.0.0.0' }, (line) =>
@@ -69,9 +148,9 @@ test('start() refuses an exposed host without the proxy flag', async () => {
   ]);
 });
 
-test('start() does not listen when the database cannot be opened', async () => {
+test('start() does not listen when the data directory is a file', async () => {
   const out: string[] = [];
-  // A file where the data directory should be.
+  // A file where the data directory should be: mkdir fails before the database opens.
   const started = await start(
     { HEARTHWAY_DATA_DIR: fileURLToPath(import.meta.url) },
     (line) => out.push(line),
@@ -82,6 +161,6 @@ test('start() does not listen when the database cannot be opened', async () => {
   expect(started).toBeUndefined();
   expect(exitCode).toBe(1);
   expect(out.map((l) => JSON.parse(l))).toEqual([
-    expect.objectContaining({ level: 'error', msg: 'database.startup_failed' }),
+    expect.objectContaining({ level: 'error', msg: 'data_dir.create_failed' }),
   ]);
 });

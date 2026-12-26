@@ -1,15 +1,23 @@
 import { once } from 'node:events';
 import * as http from 'node:http';
-import { pathToFileURL } from 'node:url';
+import { constants } from 'node:fs';
+import { access, mkdir } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
+import { serveStatic } from './static.js';
+
+// Built layout: dist/server/index.js, frontend in dist/web.
+const defaultWebRoot = fileURLToPath(new URL('../web', import.meta.url));
 
 export function createServer({
   logger,
-}: { logger?: Logger } = {}): http.Server {
-  return http.createServer((req, res) => {
+  webRoot = defaultWebRoot,
+}: { logger?: Logger; webRoot?: string } = {}): http.Server {
+  const serve = serveStatic(webRoot);
+  return http.createServer(async (req, res) => {
     const startedAt = performance.now();
     res.on('close', () => {
       // Path only: query string, headers and body may carry secrets.
@@ -25,6 +33,7 @@ export function createServer({
       res.end(JSON.stringify({ status: 'ok' }));
       return;
     }
+    if (await serve(req, res)) return;
     res.writeHead(404);
     res.end();
   });
@@ -47,17 +56,37 @@ export async function start(
     return;
   }
 
-  const { host, port } = config;
+  const { host, port, dataDir } = config;
   const logger = createLogger({ secrets: config.secrets, sink });
+  const server = createServer({ logger });
   try {
-    const { dataDir } = config;
+    await mkdir(dataDir, { recursive: true });
+  } catch (error) {
+    logger.error('data_dir.create_failed', {
+      path: dataDir,
+      error: String(error),
+    });
+    process.exitCode = 1;
+    return;
+  }
+  // mkdir succeeds on an existing read-only directory, so check writability too.
+  try {
+    await access(dataDir, constants.W_OK);
+  } catch (error) {
+    logger.error('data_dir.not_writable', {
+      path: dataDir,
+      error: String(error),
+    });
+    process.exitCode = 1;
+    return;
+  }
+  try {
     runMigrations(openDatabase(dataDir), dataDir, undefined, logger.info);
   } catch (error) {
     logger.error('database.startup_failed', { error: String(error) });
     process.exitCode = 1;
     return;
   }
-  const server = createServer({ logger });
   try {
     server.listen(port, host);
     await once(server, 'listening');

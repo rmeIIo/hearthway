@@ -28,6 +28,13 @@ describe('loadConfig', () => {
     });
   });
 
+  it('reads the data directory, defaulting to data when empty or unset', () => {
+    expect(loadConfig({ HEARTHWAY_DATA_DIR: '/srv/hw' }).dataDir).toBe(
+      '/srv/hw',
+    );
+    expect(loadConfig({ HEARTHWAY_DATA_DIR: '' }).dataDir).toBe('data');
+  });
+
   it('finds source flags by name', () => {
     expect(loadConfig({ SOURCE_REMOTE_OK_ENABLED: 'true' }).sources).toEqual({
       linkedin: false,

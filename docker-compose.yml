@@ -1,0 +1,34 @@
+services:
+  # Runs once as root to give the node user (uid 1000) ownership of the bind
+  # mount, which Docker creates as root on Linux. The app then starts as node.
+  # Only hearthway builds; data-init reuses its image and never pulls.
+  data-init:
+    image: hearthway:local
+    pull_policy: never
+    user: root
+    entrypoint: ['chown', '-R', 'node:node', '/app/data']
+    restart: 'no'
+    volumes:
+      - ./data:/app/data
+
+  hearthway:
+    build: .
+    image: hearthway:local
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    # Loopback only. The app has no login: put an authenticated proxy in front
+    # before exposing it. HEARTHWAY_BEHIND_AUTH_PROXY=true below is only safe
+    # because this published port is not reachable from the network.
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      # Compose creates ./data on the host if missing; the image never ships it.
+      - ./data:/app/data
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      HEARTHWAY_HOST: 0.0.0.0
+      HEARTHWAY_BEHIND_AUTH_PROXY: 'true'
