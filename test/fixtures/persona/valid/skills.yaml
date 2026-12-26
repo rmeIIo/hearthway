@@ -1,0 +1,8 @@
+schema_version: 1
+skills:
+  - name: TypeScript
+    level: 4
+    evidence: [acme-api]
+  - name: PostgreSQL
+    level: 3
+    evidence: [acme-api, globex-reports]

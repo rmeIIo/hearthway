@@ -1,0 +1,19 @@
+schema_version: 1
+identity:
+  name: Ada Example
+  headline: Backend developer
+contact:
+  email: ada@example.com
+  phone: '+1 555 0100'
+  address: 1 Sample Street, Exampleville
+links:
+  - label: Portfolio
+    url: https://example.com/ada
+languages: [pt, en]
+target:
+  role: Backend developer
+  level: senior
+sensitive_fields:
+  - contact.email
+  - contact.phone
+  - contact.address
