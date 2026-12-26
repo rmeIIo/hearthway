@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { createServer, start } from './index.js';
@@ -65,5 +66,22 @@ test('start() refuses an exposed host without the proxy flag', async () => {
   expect(exitCode).toBe(1);
   expect(out.map((l) => JSON.parse(l))).toEqual([
     expect.objectContaining({ level: 'error', msg: 'config.invalid' }),
+  ]);
+});
+
+test('start() does not listen when the database cannot be opened', async () => {
+  const out: string[] = [];
+  // A file where the data directory should be.
+  const started = await start(
+    { HEARTHWAY_DATA_DIR: fileURLToPath(import.meta.url) },
+    (line) => out.push(line),
+  );
+  const { exitCode } = process;
+  process.exitCode = undefined;
+
+  expect(started).toBeUndefined();
+  expect(exitCode).toBe(1);
+  expect(out.map((l) => JSON.parse(l))).toEqual([
+    expect.objectContaining({ level: 'error', msg: 'database.startup_failed' }),
   ]);
 });

@@ -1,6 +1,8 @@
 import { once } from 'node:events';
 import * as http from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { runMigrations } from '../db/migrate.js';
+import { openDatabase } from '../db/open.js';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 
@@ -47,6 +49,14 @@ export async function start(
 
   const { host, port } = config;
   const logger = createLogger({ secrets: config.secrets, sink });
+  try {
+    const { dataDir } = config;
+    runMigrations(openDatabase(dataDir), dataDir, undefined, logger.info);
+  } catch (error) {
+    logger.error('database.startup_failed', { error: String(error) });
+    process.exitCode = 1;
+    return;
+  }
   const server = createServer({ logger });
   try {
     server.listen(port, host);

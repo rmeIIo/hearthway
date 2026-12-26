@@ -18,6 +18,7 @@ describe('loadConfig', () => {
       host: '127.0.0.1',
       port: 3000,
       behindAuthProxy: false,
+      dataDir: 'data',
       llm: { baseUrl: '', apiKey: '', model: '', dailyCallLimit: 200 },
       matchThreshold: 70,
       personaAiAssistEnabled: true,
