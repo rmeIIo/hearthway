@@ -1,5 +1,12 @@
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -91,6 +98,39 @@ test('start() creates a missing data directory', async () => {
   await new Promise((done) => started?.close(done));
   rmSync(root, { recursive: true, force: true });
 });
+
+// Root ignores directory permissions, so the check cannot fail there.
+test.skipIf(process.getuid?.() === 0)(
+  'start() refuses a data directory it cannot write',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'hw-readonly-'));
+    const dataDir = join(root, 'data');
+    mkdirSync(dataDir);
+    chmodSync(dataDir, 0o500);
+    const out: string[] = [];
+    try {
+      // Port 1 is never reached: the write check fails before listening.
+      const started = await start(
+        { HEARTHWAY_PORT: '1', HEARTHWAY_DATA_DIR: dataDir },
+        (line) => out.push(line),
+      );
+      const { exitCode } = process;
+      process.exitCode = undefined;
+
+      expect(started).toBeUndefined();
+      expect(exitCode).toBe(1);
+      expect(out.map((l) => JSON.parse(l))).toEqual([
+        expect.objectContaining({
+          level: 'error',
+          msg: 'data_dir.not_writable',
+        }),
+      ]);
+    } finally {
+      chmodSync(dataDir, 0o700);
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test('start() refuses an exposed host without the proxy flag', async () => {
   const out: string[] = [];

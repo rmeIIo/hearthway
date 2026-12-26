@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import * as http from 'node:http';
-import { mkdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, mkdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
@@ -60,6 +61,17 @@ export async function start(
     await mkdir(dataDir, { recursive: true });
   } catch (error) {
     logger.error('data_dir.create_failed', {
+      path: dataDir,
+      error: String(error),
+    });
+    process.exitCode = 1;
+    return;
+  }
+  // mkdir succeeds on an existing read-only directory, so check writability too.
+  try {
+    await access(dataDir, constants.W_OK);
+  } catch (error) {
+    logger.error('data_dir.not_writable', {
       path: dataDir,
       error: String(error),
     });
