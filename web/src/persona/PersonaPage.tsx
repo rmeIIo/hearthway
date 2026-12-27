@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { PersonaData } from '../../../src/persona/schema';
 import { ApiError, apiFetch } from '../api/client';
+import { Alert } from '../forms/Alert';
 import { TextField } from '../forms/TextField';
 import { t, type MessageKey } from '../i18n';
+import {
+  fromExperience,
+  renameBulletIn,
+  settleEvidence,
+  toExperience,
+  toList,
+  type ExperienceDraft,
+} from './experiences';
+import { ExperiencesEditor } from './ExperiencesEditor';
 
 const CONTACT = ['email', 'phone', 'address', 'documents'] as const;
 const LANGUAGES = ['pt', 'en'] as const;
@@ -38,6 +48,7 @@ interface Draft {
   allowlist: string;
   weights: Record<Weight, string>;
   skills: { name: string; level: string; evidence: string[] }[];
+  experiences: ExperienceDraft[];
 }
 
 const blank: Draft = {
@@ -62,9 +73,15 @@ const blank: Draft = {
     location: '10',
   },
   skills: [],
+  experiences: [],
 };
 
-const fromData = ({ persona, preferences, skills }: PersonaData): Draft => ({
+const fromData = ({
+  persona,
+  preferences,
+  skills,
+  experiences,
+}: PersonaData): Draft => ({
   name: persona.identity.name,
   headline: persona.identity.headline,
   contact: { ...blank.contact, ...persona.contact },
@@ -82,16 +99,11 @@ const fromData = ({ persona, preferences, skills }: PersonaData): Draft => ({
     WEIGHTS.map((key) => [key, String(preferences.weights[key])]),
   ) as Draft['weights'],
   skills: skills.skills.map((s) => ({ ...s, level: String(s.level) })),
+  experiences: experiences.map(fromExperience),
 });
 
-const toList = (text: string) =>
-  text
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
-
 // The server sets schema_version.
-const toBundle = (draft: Draft, experiences: PersonaData['experiences']) => ({
+const toBundle = (draft: Draft) => ({
   persona: {
     identity: { name: draft.name, headline: draft.headline },
     // All four keys, even empty: a sensitive path must exist in the file.
@@ -114,7 +126,7 @@ const toBundle = (draft: Draft, experiences: PersonaData['experiences']) => ({
   skills: {
     skills: draft.skills.map((s) => ({ ...s, level: Number(s.level) })),
   },
-  experiences,
+  experiences: draft.experiences.map(toExperience),
 });
 
 /** An issue with no field on screen goes to the form-level alert. */
@@ -144,19 +156,8 @@ function toErrors(error: unknown, form: HTMLFormElement): Errors {
   return errors;
 }
 
-function Alert({ id, message }: { id?: string; message?: string }) {
-  return message ? (
-    <p id={id} className="error" role="alert">
-      {message}
-    </p>
-  ) : null;
-}
-
 export function PersonaPage() {
   const [draft, setDraft] = useState<Draft>();
-  const [experiences, setExperiences] = useState<PersonaData['experiences']>(
-    [],
-  );
   const [status, setStatus] = useState<MessageKey>();
   const [errors, setErrors] = useState<Errors>({});
   const saving = useRef(false);
@@ -166,10 +167,7 @@ export function PersonaPage() {
 
   useEffect(() => {
     apiFetch<Saved>('/persona').then(
-      ({ data }) => {
-        setDraft(fromData(data));
-        setExperiences(data.experiences);
-      },
+      ({ data }) => setDraft(fromData(data)),
       (error: unknown) => {
         // No form on other errors: saving a blank one would replace the persona.
         if (error instanceof ApiError && error.status === 404) {
@@ -206,11 +204,10 @@ export function PersonaPage() {
     try {
       const { data } = await apiFetch<Saved>('/persona', {
         method: 'PUT',
-        body: JSON.stringify(toBundle(sent, experiences)),
+        body: JSON.stringify(toBundle(sent)),
       });
       // Whatever was typed while saving is kept.
       setDraft((current) => (current === sent ? fromData(data) : current));
-      setExperiences(data.experiences);
       setErrors({});
       setStatus('persona.saved');
     } catch (error) {
@@ -538,6 +535,21 @@ export function PersonaPage() {
             {t('persona.skill.add')}
           </button>
         </fieldset>
+
+        <ExperiencesEditor
+          experiences={draft.experiences}
+          errors={errors}
+          field={field}
+          onChange={(experiences, removed) => {
+            const skills = (removed ?? []).reduce(
+              (list, id) => renameBulletIn(list, id, ''),
+              draft.skills,
+            );
+            update(settleEvidence(experiences, skills));
+            // Row errors are keyed by position, as in removeRow.
+            if (removed) setErrors({});
+          }}
+        />
 
         <Alert message={errors['']} />
         {status === 'persona.saved' && <p role="status">{t(status)}</p>}
