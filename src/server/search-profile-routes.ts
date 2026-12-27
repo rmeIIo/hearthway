@@ -11,20 +11,23 @@ import {
 const ROUTE = /^\/api\/search-profiles(?:\/(\d+))?$/;
 const MAX_BODY_BYTES = 16 * 1024;
 
-const send = (res: ServerResponse, status: number, body: unknown) => {
+export const send = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(body));
 };
 
-const reject = (res: ServerResponse, fields: FieldError[], status = 400) =>
-  send(res, status, { error: 'validation', fields });
+export const reject = (
+  res: ServerResponse,
+  fields: FieldError[],
+  status = 400,
+) => send(res, status, { error: 'validation', fields });
 
 const bodyError = (message: string) => [
   { field: 'body', message: `body: ${message}` },
 ];
 
 // Answers the request itself and returns undefined when the body is unusable.
-async function readJson(
+export async function readJson(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<{ json: unknown } | undefined> {

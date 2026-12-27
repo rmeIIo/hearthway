@@ -129,6 +129,36 @@ fieldset {
   padding-bottom: 1rem;
 }
 
+.board {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  /* Room for the focus outline, which the scroll box would clip. */
+  padding: 0.25rem;
+}
+
+.board section {
+  flex: 0 0 16rem;
+  border: 1px solid var(--color-border);
+  padding: 0 0.5rem;
+}
+
+.board ul {
+  padding: 0;
+  list-style: none;
+}
+
+.board ul > li {
+  border-top: 1px solid var(--color-border);
+  padding-bottom: 0.5rem;
+}
+
+.board select,
+.board input {
+  font: inherit;
+  min-width: 0;
+}
+
 .privacy-notice {
   max-width: min(40rem, 100% - 2rem);
   background: var(--color-bg);
