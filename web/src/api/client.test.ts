@@ -36,6 +36,16 @@ test('throws ApiError with the status on non-2xx', async () => {
 
   expect(error).toBeInstanceOf(ApiError);
   expect(error).toMatchObject({ status: 404, message: 'Not Found' });
+  expect((error as ApiError).body).toBeUndefined();
+});
+
+test('keeps the JSON body of an error response', async () => {
+  const body = { error: 'validation', fields: [] };
+  stub(Response.json(body, { status: 400 }));
+
+  const error = await apiFetch('/jobs').catch((e: unknown) => e);
+
+  expect(error).toMatchObject({ status: 400, body });
 });
 
 test('returns undefined for 204', async () => {

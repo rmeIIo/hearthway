@@ -4,6 +4,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly body?: unknown,
   ) {
     super(message);
   }
@@ -19,7 +20,10 @@ export async function apiFetch<T>(
   if (init.body != null) headers.set('Content-Type', 'application/json');
 
   const res = await fetch(`/api${path}`, { ...init, headers });
-  if (!res.ok) throw new ApiError(res.status, res.statusText);
+  if (!res.ok) {
+    const body: unknown = await res.json().catch(() => undefined);
+    throw new ApiError(res.status, res.statusText, body);
+  }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }

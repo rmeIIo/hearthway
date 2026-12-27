@@ -81,6 +81,46 @@ main {
   padding: 1rem;
 }
 
+form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  max-width: 24rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+}
+
+input,
+button {
+  font: inherit;
+  padding: 0.25rem 0.5rem;
+}
+
+.error {
+  margin: 0;
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.profile-list {
+  padding: 0;
+  list-style: none;
+}
+
+.profile-list li {
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 1rem;
+}
+
 @media (max-width: 640px) {
   .header {
     flex-direction: column;
