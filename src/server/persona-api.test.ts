@@ -198,6 +198,44 @@ test('other methods return 405', async () => {
   expect(res.headers.get('allow')).toBe('GET, PUT');
 });
 
+test('GET example returns the fictional persona and writes nothing', async () => {
+  const before = await snapshot();
+
+  const res = await fetch(`${url}/example`);
+  const body = await res.json();
+
+  expect(res.status).toBe(200);
+  expect(body.data.persona.identity.name).toBe('Alex Sample');
+  expect(body.personaVersion).toMatch(/^[0-9a-f]{64}$/);
+  expect(await snapshot()).toEqual(before);
+});
+
+test.each(['PUT', 'POST'])('%s on the example returns 405', async (method) => {
+  const { data } = (await get()).body;
+  data.persona.identity.name = 'Grace Example';
+  const before = await snapshot();
+
+  const res = await fetch(`${url}/example`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+
+  expect(res.status).toBe(405);
+  expect(res.headers.get('allow')).toBe('GET');
+  expect(await snapshot()).toEqual(before);
+});
+
+test('a foreign Host is refused on the example', async () => {
+  const req = request(`${url}/example`, {
+    headers: { host: 'attacker.example' },
+  }).end();
+  const [res] = await once(req, 'response');
+  res.resume();
+
+  expect(res.statusCode).toBe(403);
+});
+
 test('a hand edit is reloaded on the next GET', async () => {
   const file = path.join(dataDir, 'persona/persona.yaml');
   const source = await readFile(file, 'utf8');
