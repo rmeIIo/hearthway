@@ -140,3 +140,12 @@ test('accepts CRLF and no experiences', async () => {
   );
   expect((await loadPersona(dir)).data.experiences).toEqual([]);
 });
+
+test.each(['role', 'level'])('rejects an empty target.%s', async (field) => {
+  const file = path.join(dir, 'persona.yaml');
+  const source = await readFile(file, 'utf8');
+  const pattern = new RegExp(`(target:[\\s\\S]*?\\b${field}:) .*`);
+  expect(source).toMatch(pattern);
+  await writeFile(file, source.replace(pattern, '$1 ""'));
+  expect(await failure()).toContain(`persona.yaml: target.${field}: `);
+});
