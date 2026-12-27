@@ -8,6 +8,7 @@ export function TextField({
   onChange,
   error,
   type,
+  rows,
 }: {
   name: string;
   label: string;
@@ -15,20 +16,27 @@ export function TextField({
   onChange: (value: string) => void;
   error?: string;
   type?: string;
+  /** Renders a textarea of this height instead of an input. */
+  rows?: number;
 }) {
   const id = useId();
+  const control = {
+    id,
+    name,
+    value,
+    onChange: (event: { target: { value: string } }) =>
+      onChange(event.target.value),
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? `${id}-error` : undefined,
+  };
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        name={name}
-        type={type}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
-      />
+      {rows ? (
+        <textarea {...control} rows={rows} />
+      ) : (
+        <input {...control} type={type} />
+      )}
       {error && (
         <p id={`${id}-error`} className="error" role="alert">
           {error}

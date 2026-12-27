@@ -27,3 +27,30 @@ export async function apiFetch<T>(
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
+
+export interface ManualJob {
+  apply_url: string;
+  title: string;
+  company: string;
+  location: string;
+  description: string;
+}
+
+export interface ManualJobResult {
+  id: number;
+  created: boolean;
+  discard_reason: string | null;
+}
+
+const post = <T>(path: string, body: unknown) =>
+  apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) });
+
+/** Reads a job page without saving anything. */
+export const extractJob = (url: string) =>
+  post<{ apply_url: string; text: string; title_guess: string }>(
+    '/jobs/manual/extract',
+    { url },
+  );
+
+export const createManualJob = (job: ManualJob) =>
+  post<ManualJobResult>('/jobs/manual', job);

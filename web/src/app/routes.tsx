@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { FunnelPage } from '../funnel/FunnelPage';
+import { ManualJobPage } from '../jobs/ManualJobPage';
 import { Layout } from './Layout';
 import { NotFound } from './NotFound';
 import { PlaceholderPage } from './PlaceholderPage';
@@ -15,6 +16,7 @@ export function AppRoutes() {
           path="jobs"
           element={<PlaceholderPage title="page.jobs.title" />}
         />
+        <Route path="jobs/new" element={<ManualJobPage />} />
         <Route path="persona" element={<PersonaPage />} />
         <Route path="funnel" element={<FunnelPage />} />
         <Route
