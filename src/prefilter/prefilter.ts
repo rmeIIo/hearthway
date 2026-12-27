@@ -1,4 +1,6 @@
+import type { DatabaseSync } from 'node:sqlite';
 import type { JobCandidate } from '../connectors/types.js';
+import { transition } from '../funnel/stages.js';
 import type { Preferences } from '../persona/schema.js';
 import { levelOf, normalizeText } from './levels.js';
 
@@ -14,6 +16,22 @@ const compile = (terms: string[]) =>
     .map((term) => ({ term, regex: wordRegex(term) }));
 
 const REMOTE = compile(['remote', 'remoto', 'anywhere', 'work from home']);
+
+/** Discards a `new` job, keeping the reason on the job and in its history. */
+export function recordDiscard(
+  db: DatabaseSync,
+  jobId: number,
+  reason: string,
+): void {
+  if (!reason.trim()) throw new Error('discard reason is empty');
+  transition(db, jobId, 'discarded', { actor: 'system', note: reason });
+  // ponytail: second write outside transition()'s transaction, the reason
+  // survives in stage_event if this one fails.
+  db.prepare('UPDATE job SET discard_reason = ? WHERE id = ?').run(
+    reason,
+    jobId,
+  );
+}
 
 /** Compiles the preferences once; the result returns a discard reason or null. */
 export function prefilter(

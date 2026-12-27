@@ -1,7 +1,13 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { runMigrations } from '../db/migrate.js';
+import { openDatabase } from '../db/open.js';
+import { InvalidTransitionError } from '../funnel/stages.js';
 import type { Preferences } from '../persona/schema.js';
 import { levelOf } from './levels.js';
-import { prefilter } from './prefilter.js';
+import { prefilter, recordDiscard } from './prefilter.js';
 
 const prefs = (changes: Partial<Preferences> = {}): Preferences => ({
   schema_version: 1,
@@ -119,4 +125,45 @@ test('filters 500 jobs within 5 s', () => {
   expect(performance.now() - start).toBeLessThan(5000);
   expect(reasons).toContain(null);
   expect(reasons).toContain('blocklist: intern');
+});
+
+test('recordDiscard stores the reason and only discards new jobs', () => {
+  const root = mkdtempSync(join(tmpdir(), 'hw-prefilter-'));
+  const db = openDatabase(root);
+  try {
+    runMigrations(db, root, undefined, () => {});
+    const insert = (status: string) =>
+      Number(
+        db.prepare('INSERT INTO job (status) VALUES (?)').run(status)
+          .lastInsertRowid,
+      );
+    const job = (id: number) => ({
+      ...db
+        .prepare('SELECT status, discard_reason FROM job WHERE id = ?')
+        .get(id),
+    });
+    const notes = () =>
+      db
+        .prepare('SELECT note FROM stage_event')
+        .all()
+        .map((row) => row.note);
+    const fresh = insert('new');
+    const triaged = insert('triaged');
+
+    expect(() => recordDiscard(db, fresh, ' ')).toThrow('empty');
+    recordDiscard(db, fresh, 'blocklist: intern');
+    expect(() => recordDiscard(db, triaged, 'blocklist: intern')).toThrow(
+      InvalidTransitionError,
+    );
+
+    expect(job(fresh)).toEqual({
+      status: 'discarded',
+      discard_reason: 'blocklist: intern',
+    });
+    expect(job(triaged)).toEqual({ status: 'triaged', discard_reason: null });
+    expect(notes()).toEqual(['blocklist: intern']);
+  } finally {
+    db.close();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
