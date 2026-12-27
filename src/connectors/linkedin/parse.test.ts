@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import {
-  canonicalJobUrl,
-  decodeEntities,
-  parseSearchPage,
-  splitCards,
-  stripTags,
-} from './parse.js';
+import { decodeEntities, stripTags } from '../html.js';
+import { canonicalJobUrl, parseSearchPage, splitCards } from './parse.js';
 
 const url = 'https://www.linkedin.com/jobs/view/1';
 

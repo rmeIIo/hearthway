@@ -30,6 +30,7 @@ const bodyError = (message: string) => [
 export async function readJson(
   req: IncomingMessage,
   res: ServerResponse,
+  maxBytes = MAX_BODY_BYTES,
 ): Promise<{ json: unknown } | undefined> {
   // A cross-site page can send text/plain without a preflight (CSRF), but not
   // application/json.
@@ -43,10 +44,10 @@ export async function readJson(
   // Keep draining past the limit so the client still receives the response.
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+    if (size <= maxBytes) chunks.push(chunk);
   }
-  if (size > MAX_BODY_BYTES) {
-    reject(res, bodyError('larger than 16 KiB'), 413);
+  if (size > maxBytes) {
+    reject(res, bodyError(`larger than ${maxBytes / 1024} KiB`), 413);
     return;
   }
   try {

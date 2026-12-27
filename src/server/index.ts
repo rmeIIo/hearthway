@@ -11,6 +11,7 @@ import { disclosureOf, hasConsent, recordConsent } from '../llm/privacy.js';
 import { ConfigError, isLoopback, loadConfig, type Config } from './config.js';
 import { handleFunnel } from './funnel-routes.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
+import { handleManualJobs } from './manual-job-routes.js';
 import { createPersonaApi } from './persona-api.js';
 import { handleSearchProfiles } from './search-profile-routes.js';
 import { serveStatic } from './static.js';
@@ -71,6 +72,7 @@ export function createServer({
       ? db
       : undefined;
     const funnelDb = path?.startsWith('/api/funnel') ? db : undefined;
+    const manualDb = path?.startsWith('/api/jobs/manual') ? db : undefined;
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.
     const privacy = path === '/api/llm/privacy';
@@ -80,7 +82,8 @@ export function createServer({
         path === '/api/llm/status' ||
         privacy ||
         profilesDb ||
-        funnelDb) &&
+        funnelDb ||
+        manualDb) &&
       checkHost &&
       !allowed(hostname(req))
     ) {
@@ -147,6 +150,16 @@ export function createServer({
     if (funnelDb) {
       try {
         if (await handleFunnel(funnelDb, req, res)) return;
+      } catch (error) {
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+        return;
+      }
+    }
+    if (manualDb) {
+      try {
+        if (await handleManualJobs(manualDb, dataDir, req, res)) return;
       } catch (error) {
         logger?.error('http.request_failed', { error: String(error) });
         if (!res.headersSent) res.writeHead(500);
