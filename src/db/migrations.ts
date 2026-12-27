@@ -139,4 +139,18 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    version: 4,
+    name: 'source_call',
+    sql: `
+      CREATE TABLE source_call (
+        id INTEGER PRIMARY KEY,
+        source_id TEXT NOT NULL REFERENCES source(id),
+        day TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
+
+      CREATE INDEX source_call_source_day ON source_call(source_id, day);
+    `,
+  },
 ];

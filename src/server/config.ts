@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { DEFAULT_SCHEDULE, parseSchedule } from '../scheduler/cron.js';
 
 export class ConfigError extends Error {
   override name = 'ConfigError';
@@ -20,6 +21,7 @@ export type Config = {
   personaAiAssistEnabled: boolean;
   sources: Record<string, boolean>;
   notify: { webhookUrl: string; ntfyUrl: string };
+  collectionSchedule: string;
   secrets: string[];
 };
 
@@ -113,6 +115,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (source) sources[source.toLowerCase()] = bool(name, false);
   }
 
+  const collectionSchedule = vars.COLLECTION_SCHEDULE ?? DEFAULT_SCHEDULE;
+  try {
+    parseSchedule(collectionSchedule);
+  } catch {
+    throw new ConfigError('COLLECTION_SCHEDULE is not a valid cron expression');
+  }
+
   const apiKey = vars.LLM_API_KEY ?? '';
   const fileSecrets = Object.entries(file)
     .filter(([name]) => SENSITIVE_KEY.test(name))
@@ -146,6 +155,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       webhookUrl: url('NOTIFY_WEBHOOK_URL'),
       ntfyUrl: url('NOTIFY_NTFY_URL'),
     },
+    collectionSchedule,
     secrets: [...new Set([apiKey, ...fileSecrets])].filter(Boolean),
   };
 }

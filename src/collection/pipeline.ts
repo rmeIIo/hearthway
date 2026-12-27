@@ -1,7 +1,10 @@
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import type { DatabaseSync } from 'node:sqlite';
+import { createHttpContext } from '../connectors/http.js';
 import {
   JobCandidateSchema,
+  RateLimitError,
   type Connector,
   type ConnectorContext,
 } from '../connectors/types.js';
@@ -16,6 +19,15 @@ import {
 import { detectLang } from './lang.js';
 import { withRetry } from './retry.js';
 
+type SkipReason = 'min-interval' | 'daily-limit';
+
+class SourceLimitError extends Error {
+  constructor(readonly reason: SkipReason) {
+    super(reason);
+    this.name = 'SourceLimitError';
+  }
+}
+
 export interface SourceSummary {
   profile_id: number;
   source_id: string;
@@ -26,6 +38,7 @@ export interface SourceSummary {
   duplicates: number;
   discarded: number;
   approved: number;
+  skipped?: SkipReason;
   error?: string;
 }
 
@@ -43,15 +56,6 @@ interface Options {
   fetchText?: ConnectorContext['fetchText'];
 }
 
-const fetchWithTimeout = async (url: string) => {
-  const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
-  if (!res.ok) {
-    await res.body?.cancel();
-    throw new Error(`HTTP ${res.status}`);
-  }
-  return res.text();
-};
-
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
@@ -67,8 +71,8 @@ export async function runCollection(
     dataDir,
     connectors,
     now = () => new Date(),
-    sleep,
-    fetchText = fetchWithTimeout,
+    sleep = (ms) => setTimeout(ms),
+    fetchText,
   }: Options,
 ): Promise<{ runId: number; summary: RunSummary }> {
   const runId = Number(
@@ -77,30 +81,85 @@ export async function runCollection(
       .run(trigger, now().toISOString()).lastInsertRowid,
   );
   const summary: RunSummary = { sources: [] };
-  const ctx: ConnectorContext = { fetchText };
+  // Sources that blocked us: no further calls until the next run.
+  const blocked = new Map<string, RateLimitError>();
+  const retryable = (error: unknown) =>
+    !(error instanceof RateLimitError) && !(error instanceof SourceLimitError);
 
-  // ponytail: policy.dailyLimit and minIntervalSeconds are not enforced across
-  // runs, the scheduler or the connector owns that.
+  // Enforces the source policy, then records the call about to be made.
+  // Only `collect` counts; `describe` calls are not limited.
+  function reserveCall({ id, policy }: Connector) {
+    const at = now();
+    const iso = at.toISOString();
+    const day = iso.slice(0, 10);
+    const { last, calls } = db
+      .prepare(
+        `SELECT MAX(at) AS last, COUNT(*) FILTER (WHERE day = ?) AS calls
+          FROM source_call WHERE source_id = ?`,
+      )
+      .get(day, id) as { last: string | null; calls: number };
+    if (calls >= policy.dailyLimit) throw new SourceLimitError('daily-limit');
+    if (
+      last !== null &&
+      at.getTime() - Date.parse(last) < policy.minIntervalSeconds * 1000
+    ) {
+      throw new SourceLimitError('min-interval');
+    }
+    db.prepare(
+      'INSERT INTO source_call (source_id, day, at) VALUES (?, ?, ?)',
+    ).run(id, day, iso);
+  }
+
   async function collectSource(
     profile: SearchProfile,
     connector: Connector,
     discardReason: ReturnType<typeof prefilter>,
     entry: SourceSummary,
   ) {
+    // `enabled` of an existing row belongs to the scheduler.
     db.prepare(
       `INSERT INTO source (id, kind, enabled, min_interval_seconds)
         VALUES (?, 'connector', 1, ?)
         ON CONFLICT (id) DO UPDATE SET kind = excluded.kind,
-          enabled = 1, min_interval_seconds = excluded.min_interval_seconds`,
+          min_interval_seconds = excluded.min_interval_seconds`,
     ).run(connector.id, connector.policy.minIntervalSeconds);
 
-    const candidates = await withRetry(
-      () => {
-        entry.attempts++;
-        return connector.collect(profile, ctx);
-      },
-      { sleep },
-    );
+    const block = blocked.get(connector.id);
+    if (block) throw block;
+    const ctx: ConnectorContext = fetchText
+      ? { fetchText }
+      : createHttpContext({ sourceId: connector.id });
+
+    let failure: unknown;
+    let candidates;
+    try {
+      candidates = await withRetry(
+        async () => {
+          reserveCall(connector);
+          entry.attempts++;
+          try {
+            return await connector.collect(profile, ctx);
+          } catch (error) {
+            failure = error;
+            throw error;
+          }
+        },
+        {
+          // A retry is a call too: it waits out the source's interval.
+          sleep: (ms) =>
+            sleep(Math.max(ms, connector.policy.minIntervalSeconds * 1000)),
+          retryable,
+        },
+      );
+    } catch (error) {
+      if (error instanceof RateLimitError) blocked.set(connector.id, error);
+      // A limit hit on a retry must not hide why the source was failing.
+      if (error instanceof SourceLimitError && failure) {
+        entry.skipped = error.reason;
+        throw failure;
+      }
+      throw error;
+    }
     entry.found = candidates.length;
 
     for (const candidate of candidates) {
@@ -127,12 +186,21 @@ export async function runCollection(
 
       const reason = discardReason(job);
       let { description } = found;
-      if (!reason && description === null && connector.describe) {
+      if (
+        !reason &&
+        description === null &&
+        connector.describe &&
+        !blocked.has(connector.id)
+      ) {
         try {
           description = await withRetry(() => connector.describe!(found, ctx), {
             sleep,
+            retryable,
           });
         } catch (error) {
+          if (error instanceof RateLimitError) {
+            blocked.set(connector.id, error);
+          }
           addError(entry, `describe ${job.url}: ${message(error)}`);
         }
       }
@@ -180,8 +248,12 @@ export async function runCollection(
         try {
           await collectSource(profile, connector, discardReason, entry);
         } catch (error) {
-          entry.status = 'failed';
-          addError(entry, message(error));
+          if (error instanceof SourceLimitError) {
+            entry.skipped = error.reason;
+          } else {
+            entry.status = 'failed';
+            addError(entry, message(error));
+          }
         }
       }
     }
