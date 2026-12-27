@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import {
   cp,
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -11,10 +12,11 @@ import { request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createServer } from './index.js';
 import { createLogger } from './logger.js';
+import { findExamplesDir } from './persona-api.js';
 
 const fixture = fileURLToPath(
   new URL('../../test/fixtures/persona/valid', import.meta.url),
@@ -225,6 +227,18 @@ test.each(['PUT', 'POST'])('%s on the example returns 405', async (method) => {
   expect(res.headers.get('allow')).toBe('GET');
   expect(await snapshot()).toEqual(before);
 });
+
+test.each(['src/server', 'dist/src/server'])(
+  'the example is found from %s',
+  async (layout) => {
+    // dataDir doubles as a throwaway repo root.
+    const examples = path.join(dataDir, 'examples/persona');
+    await mkdir(examples, { recursive: true });
+    const module = path.join(dataDir, layout, 'persona-api.js');
+
+    expect(findExamplesDir(pathToFileURL(module).href)).toBe(examples);
+  },
+);
 
 test('a foreign Host is refused on the example', async () => {
   const req = request(`${url}/example`, {

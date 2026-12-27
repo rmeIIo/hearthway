@@ -1,5 +1,6 @@
 import { access } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -27,12 +28,18 @@ async function readBody(req: IncomingMessage): Promise<string | undefined> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+/** src/server/ is two levels below the root, dist/src/server/ is three. */
+export function findExamplesDir(moduleUrl = import.meta.url): string {
+  const at = (root: string) =>
+    fileURLToPath(new URL(`${root}/examples/persona`, moduleUrl));
+  const fromSource = at('../..');
+  return existsSync(fromSource) ? fromSource : at('../../..');
+}
+
 export function createPersonaApi({
   dataDir,
   logger,
-  examplesDir = fileURLToPath(
-    new URL('../../examples/persona', import.meta.url),
-  ),
+  examplesDir = findExamplesDir(),
 }: {
   dataDir: string;
   logger?: Logger;
