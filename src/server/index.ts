@@ -6,6 +6,7 @@ import { access, mkdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
+import { llmStatus } from '../llm/client.js';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { createPersonaApi } from './persona-api.js';
@@ -29,6 +30,12 @@ export function createServer({
   behindAuthProxy = false,
   allowedHosts = [],
   webRoot = defaultWebRoot,
+  llm = llmStatus({
+    baseUrl: '',
+    apiKey: '',
+    model: '',
+    dailyCallLimit: 0,
+  }),
 }: {
   logger?: Logger;
   db?: DatabaseSync;
@@ -36,6 +43,7 @@ export function createServer({
   behindAuthProxy?: boolean;
   allowedHosts?: string[];
   webRoot?: string;
+  llm?: ReturnType<typeof llmStatus>;
 } = {}): http.Server {
   const personaApi = createPersonaApi({ dataDir, logger });
   const serve = serveStatic(webRoot);
@@ -66,12 +74,17 @@ export function createServer({
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.
     if (
-      (path === '/api/persona' || profilesDb) &&
+      (path === '/api/persona' || path === '/api/llm/status' || profilesDb) &&
       checkHost &&
       !allowed(hostname(req))
     ) {
       res.writeHead(403);
       res.end();
+      return;
+    }
+    if (req.method === 'GET' && path === '/api/llm/status') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(llm));
       return;
     }
     if (path === '/api/persona') {
@@ -144,12 +157,17 @@ export async function start(
     process.exitCode = 1;
     return;
   }
+  const llm = llmStatus(config.llm);
+  if (!llm.configured) {
+    logger.warn('llm.not_configured', { hint: llm.hint });
+  }
   const server = createServer({
     logger,
     db,
     dataDir,
     behindAuthProxy,
     allowedHosts,
+    llm,
   });
   try {
     server.listen(port, host);
