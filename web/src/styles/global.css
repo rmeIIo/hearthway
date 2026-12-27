@@ -129,6 +129,18 @@ fieldset {
   padding-bottom: 1rem;
 }
 
+.privacy-notice {
+  max-width: min(40rem, 100% - 2rem);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+/* The whole text must be readable: wrap instead of clipping. */
+.privacy-notice pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 640px) {
   .header {
     flex-direction: column;
