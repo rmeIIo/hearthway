@@ -29,11 +29,16 @@ export function stripTags(text: string): string {
 
 export const MAX_TEXT_CHARS = 20_000;
 
-/** The readable text of a page: no scripts, styles or comments, one line. */
-export function visibleText(html: string): string {
+/**
+ * The readable text of a page: no scripts, styles or comments, one line.
+ * `skip` names more elements to drop with their content.
+ */
+export function visibleText(html: string, skip: string[] = []): string {
+  const hidden = ['script', 'style', ...skip].join('|');
   const content = html
     .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
-    .replace(/<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
+    // One pass, so a skipped tag named inside a script does not count.
+    .replace(new RegExp(`<(${hidden})\\b[\\s\\S]*?(?:</\\1\\s*>|$)`, 'gi'), ' ')
     // Keeps the words of neighbouring blocks apart.
     .replace(
       /<\/?(?:address|article|br|dd|div|dt|h[1-6]|li|p|section|td|th|title|tr|ul|ol)\b/gi,

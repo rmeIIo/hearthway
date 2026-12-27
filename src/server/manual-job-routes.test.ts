@@ -101,6 +101,15 @@ test('asks for the text when the page cannot be read', async () => {
   });
 });
 
+test('asks for the text of a script-only page', async () => {
+  page = async () =>
+    `<html><head><title>Careers</title></head><body>
+      <noscript>Enable JavaScript to run this app.</noscript>
+      <div id="root"></div><script src="/app.js"></script></body></html>`;
+
+  expect((await post('/extract', { url })).status).toBe(422);
+});
+
 test('requires a title, and a URL or a text', async () => {
   expect((await post('', { apply_url: url, company: 'Acme' })).status).toBe(
     400,

@@ -68,7 +68,8 @@ export async function handleManualJobs(
     // A blocked, unreachable or script-only page all end the same way.
     const html = await fetchText(url).catch(() => '');
     const text = visibleText(html);
-    if (!text) {
+    // A script-only page still has a title and a noscript notice.
+    if (!visibleText(html, ['title', 'noscript'])) {
       send(res, 422, {
         error: 'unreadable_page',
         message: 'Could not read the page. Paste the job text instead.',
