@@ -45,7 +45,15 @@ export function serveStatic(webRoot: string) {
     res: ServerResponse,
   ): Promise<boolean> => {
     if (req.method !== 'GET') return false;
-    const file = await locate(root, req.url ?? '');
+    const url = req.url ?? '';
+    const route = url.split('?')[0];
+    // A reload or a typed address asks for a client-side route: send the app.
+    const page =
+      req.headers.accept?.includes('text/html') &&
+      !route.startsWith('/api/') &&
+      !path.extname(route);
+    const file =
+      (await locate(root, url)) ?? (page ? await locate(root, '/') : undefined);
     const body = file && (await readFile(file).catch(() => undefined));
     if (file && body) {
       res.writeHead(200, {

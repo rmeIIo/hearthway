@@ -39,11 +39,11 @@ afterAll(async () => {
 });
 
 // Sends the path as given: fetch would normalise "..", so use http.request.
-function get(path: string, method = 'GET') {
+function get(path: string, method = 'GET', accept = '*/*') {
   return new Promise<{ status: number; type?: string; body: string }>(
     (resolve, reject) => {
       const req = http.request(
-        { host: '127.0.0.1', port, path, method },
+        { host: '127.0.0.1', port, path, method, headers: { accept } },
         (res) => {
           let body = '';
           res.setEncoding('utf8');
@@ -95,3 +95,16 @@ test.each([
   expect(res.status).toBe(404);
   expect(res.body).not.toContain('TOP SECRET');
 });
+
+test('a page navigation to an app route gets index.html', async () => {
+  const res = await get('/funnel', 'GET', 'text/html,*/*');
+  expect(res.status).toBe(200);
+  expect(res.body).toContain('Hearthway');
+});
+
+test.each(['/api/nope', '/missing.js'])(
+  '%s stays 404 even when HTML is accepted',
+  async (path) => {
+    expect((await get(path, 'GET', 'text/html')).status).toBe(404);
+  },
+);

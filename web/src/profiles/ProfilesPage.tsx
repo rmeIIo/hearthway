@@ -211,68 +211,76 @@ export function ProfilesPage() {
         </p>
       )}
       {profiles?.length === 0 && <p>{t('profiles.empty')}</p>}
-      <ul className="profile-list">
-        {profiles?.map((profile) => (
-          <li key={profile.id}>
-            {editing === profile.id ? (
-              <ProfileForm
-                label={`${t('profiles.edit')} ${profile.keyword}`}
-                submit="profiles.save"
-                profile={profile}
-                onSave={async (input) => {
-                  await update(profile.id, input);
-                  close(profile.id);
-                }}
-                onCancel={() => close(profile.id)}
-              />
-            ) : (
-              <>
-                <h2>{profile.keyword}</h2>
-                <p>
-                  {[
-                    profile.location,
-                    profile.experience_levels.join(', '),
-                    profile.remote && t('profiles.remote'),
-                    profile.source_ids.join(', '),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-                <p>
-                  {t(
-                    profile.enabled ? 'profiles.enabled' : 'profiles.disabled',
-                  )}
-                </p>
-                <div className="actions">
-                  <button
-                    type="button"
-                    ref={edited === profile.id ? focusOnMount : undefined}
-                    aria-label={`${t('profiles.edit')} ${profile.keyword}`}
-                    onClick={() => setEditing(profile.id)}
-                  >
-                    {t('profiles.edit')}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`${t(profile.enabled ? 'profiles.disable' : 'profiles.enable')} ${profile.keyword}`}
-                    onClick={() => toggle(profile)}
-                  >
+      <div className="split">
+        <ul className="profile-list">
+          {profiles?.map((profile) => (
+            <li key={profile.id}>
+              {editing === profile.id ? (
+                <ProfileForm
+                  label={`${t('profiles.edit')} ${profile.keyword}`}
+                  submit="profiles.save"
+                  profile={profile}
+                  onSave={async (input) => {
+                    await update(profile.id, input);
+                    close(profile.id);
+                  }}
+                  onCancel={() => close(profile.id)}
+                />
+              ) : (
+                <>
+                  <h2>{profile.keyword}</h2>
+                  <p>
+                    {[
+                      profile.location,
+                      profile.experience_levels.join(', '),
+                      profile.remote && t('profiles.remote'),
+                      profile.source_ids.join(', '),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                  <p className={profile.enabled ? 'state on' : 'state'}>
                     {t(
-                      profile.enabled ? 'profiles.disable' : 'profiles.enable',
+                      profile.enabled
+                        ? 'profiles.enabled'
+                        : 'profiles.disabled',
                     )}
-                  </button>
-                </div>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-      <h2>{t('profiles.new')}</h2>
-      <ProfileForm
-        label={t('profiles.new')}
-        submit="profiles.create"
-        onSave={create}
-      />
+                  </p>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      ref={edited === profile.id ? focusOnMount : undefined}
+                      aria-label={`${t('profiles.edit')} ${profile.keyword}`}
+                      onClick={() => setEditing(profile.id)}
+                    >
+                      {t('profiles.edit')}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${t(profile.enabled ? 'profiles.disable' : 'profiles.enable')} ${profile.keyword}`}
+                      onClick={() => toggle(profile)}
+                    >
+                      {t(
+                        profile.enabled
+                          ? 'profiles.disable'
+                          : 'profiles.enable',
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+        <section>
+          <h2>{t('profiles.new')}</h2>
+          <ProfileForm
+            label={t('profiles.new')}
+            submit="profiles.create"
+            onSave={create}
+          />
+        </section>
+      </div>
     </>
   );
 }

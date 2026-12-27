@@ -211,7 +211,12 @@ export function FunnelPage() {
                 if (job) requestMove(job, stage);
               }}
             >
-              <h2 id={`column-${stage}`}>{stageName(stage)}</h2>
+              <header className="stage">
+                <h2 id={`column-${stage}`}>{stageName(stage)}</h2>
+                <span className={jobs.length ? 'count' : 'count zero'}>
+                  {jobs.length}
+                </span>
+              </header>
               {jobs.length === 0 && <p>{t('funnel.empty')}</p>}
               <ul>
                 {jobs.map((job) => (
@@ -225,30 +230,25 @@ export function FunnelPage() {
                   >
                     <h3>{job.title}</h3>
                     <p>{job.company}</p>
-                    <div className="field">
-                      <label htmlFor={`move-${job.id}`}>
-                        {t('funnel.moveTo')}
-                      </label>
-                      <select
-                        id={`move-${job.id}`}
-                        aria-label={`${t('funnel.moveTo')} ${job.title}`}
-                        value=""
-                        onChange={(event) =>
-                          requestMove(job, event.target.value as Stage)
-                        }
-                      >
-                        <option value="" disabled>
-                          {t('funnel.chooseStage')}
-                        </option>
-                        {board.stages
-                          .filter((other) => other !== job.stage)
-                          .map((other) => (
-                            <option key={other} value={other}>
-                              {stageName(other)}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
+                    <select
+                      id={`move-${job.id}`}
+                      aria-label={`${t('funnel.moveTo')} ${job.title}`}
+                      value=""
+                      onChange={(event) =>
+                        requestMove(job, event.target.value as Stage)
+                      }
+                    >
+                      <option value="" disabled>
+                        {t('funnel.chooseStage')}
+                      </option>
+                      {board.stages
+                        .filter((other) => other !== job.stage)
+                        .map((other) => (
+                          <option key={other} value={other}>
+                            {stageName(other)}
+                          </option>
+                        ))}
+                    </select>
                     {pending?.id === job.id && (
                       <MoveForm
                         key={pending.to}
