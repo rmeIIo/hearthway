@@ -49,6 +49,7 @@ test('a fresh directory reaches the latest version with all tables', () => {
   expect(tables()).toEqual([
     'job',
     'job_match',
+    'llm_call',
     'persona_version',
     'resume',
     'run',

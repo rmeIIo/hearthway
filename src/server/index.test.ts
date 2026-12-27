@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { get } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
@@ -99,6 +100,58 @@ test('start() creates a missing data directory', async () => {
   await new Promise((done) => started?.close(done));
   rmSync(root, { recursive: true, force: true });
 });
+
+test.each([
+  ['unconfigured', {}, false],
+  [
+    'configured',
+    { LLM_BASE_URL: 'http://localhost:11434/v1', LLM_MODEL: 'm' },
+    true,
+  ],
+])(
+  'start() reports an %s LLM in the log and status route',
+  async (_name, env, configured) => {
+    const root = mkdtempSync(join(tmpdir(), 'hw-llm-status-'));
+    const probe = createServer();
+    probe.listen(0, '127.0.0.1');
+    await once(probe, 'listening');
+    const { port } = probe.address() as AddressInfo;
+    probe.close();
+    await once(probe, 'close');
+
+    const out: string[] = [];
+    const started = await start(
+      { ...env, HEARTHWAY_PORT: String(port), HEARTHWAY_DATA_DIR: root },
+      (line) => out.push(line),
+    );
+    const url = `http://127.0.0.1:${port}/api/llm/status`;
+    const status = await (await fetch(url)).json();
+    // fetch() does not let a test override Host.
+    const foreign = await new Promise((done) => {
+      get(url, { headers: { host: 'evil.test' } }, (res) => {
+        res.resume();
+        done(res.statusCode);
+      });
+    });
+    await new Promise((done) => started?.close(done));
+    rmSync(root, { recursive: true, force: true });
+
+    const warnings = out
+      .map((l) => JSON.parse(l))
+      .filter((l) => l.msg === 'llm.not_configured');
+    expect(foreign).toBe(403);
+    if (configured) {
+      expect(status).toEqual({ configured: true });
+      expect(warnings).toEqual([]);
+    } else {
+      const hint = expect.stringMatching(/LLM_BASE_URL.*LLM_MODEL/);
+      expect(status).toEqual({ configured: false, hint });
+      expect(warnings).toEqual([
+        expect.objectContaining({ level: 'warn', hint }),
+      ]);
+    }
+  },
+);
 
 // Root ignores directory permissions, so the check cannot fail there.
 test.skipIf(process.getuid?.() === 0)(
