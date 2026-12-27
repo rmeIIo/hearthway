@@ -1,7 +1,10 @@
+export { savePersona } from './save.js';
 export {
+  checkPersona,
   loadPersona,
   PersonaValidationError,
   type LoadedPersona,
+  type PersonaDocs,
   type PersonaIssue,
 } from './load.js';
 export type {

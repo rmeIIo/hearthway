@@ -53,7 +53,7 @@ const prop = (value: unknown, key: string): unknown =>
 const items = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : [];
 
-function splitFrontmatter(source: string) {
+export function splitFrontmatter(source: string) {
   const lines = source.replace(/^\uFEFF/, '').split(/\r?\n/);
   const isFence = (line: string) => line.trimEnd() === '---';
   if (!isFence(lines[0])) throw new Error('missing opening --- fence');
@@ -65,58 +65,28 @@ function splitFrontmatter(source: string) {
   };
 }
 
-export async function loadPersona(personaDir: string): Promise<LoadedPersona> {
+export interface PersonaDocs {
+  persona: unknown;
+  preferences: unknown;
+  skills: unknown;
+  experiences: { file: string; doc: unknown }[];
+}
+
+/** Validates parsed documents. An undefined document was already reported. */
+export function checkPersona(docs: PersonaDocs): {
+  issues: PersonaIssue[];
+  data?: PersonaData;
+} {
+  const {
+    persona: personaDoc,
+    preferences: preferencesDoc,
+    skills: skillsDoc,
+    experiences: experienceDocs,
+  } = docs;
   const issues: PersonaIssue[] = [];
   const report = (file: string, at: string, message: string) => {
     issues.push({ file, path: at, message });
   };
-
-  // Migrated files, written only after everything validates.
-  const pending: { file: string; text: string; from: number }[] = [];
-
-  /** Returns the migrated document, or undefined after reporting why not. */
-  async function read(file: string, kind: FileKind): Promise<unknown> {
-    let doc: unknown;
-    let body: string | undefined;
-    try {
-      let source = await readFile(path.join(personaDir, file), 'utf8');
-      if (file.endsWith('.md')) {
-        ({ yaml: source, body } = splitFrontmatter(source));
-      }
-      doc = parse(source);
-    } catch (error) {
-      if (isMissing(error)) report(file, '', 'file not found');
-      else report(file, '', (error as Error).message.split('\n')[0]);
-      return undefined;
-    }
-
-    const from = prop(doc, 'schema_version');
-    if (typeof from !== 'number' || !Number.isInteger(from)) return doc;
-    if (from > CURRENT_SCHEMA_VERSION) {
-      report(
-        file,
-        'schema_version',
-        `data is from a newer version (${from}), this app supports up to ${CURRENT_SCHEMA_VERSION}`,
-      );
-      return undefined;
-    }
-    if (from === CURRENT_SCHEMA_VERSION) return doc;
-    try {
-      const migrated = migrate(kind, doc as Record<string, unknown>);
-      const yaml = stringify(migrated);
-      const text = body === undefined ? yaml : `---\n${yaml}---\n${body}`;
-      pending.push({ file, text, from });
-      return migrated;
-    } catch (error) {
-      const reason = (error as Error).message;
-      report(
-        file,
-        'schema_version',
-        `migration from ${from} failed: ${reason}`,
-      );
-      return undefined;
-    }
-  }
 
   function validate<T>(file: string, schema: z.ZodType<T>, doc: unknown) {
     if (doc === undefined) return undefined;
@@ -131,25 +101,6 @@ export async function loadPersona(personaDir: string): Promise<LoadedPersona> {
       }
     }
     return result.data;
-  }
-
-  const names = await readdir(path.join(personaDir, 'experiences')).catch(
-    (error: unknown) => {
-      if (isMissing(error)) return [];
-      throw error;
-    },
-  );
-  const experienceFiles = names
-    .filter((name) => name.endsWith('.md'))
-    .sort()
-    .map((name) => `experiences/${name}`);
-
-  const personaDoc = await read('persona.yaml', 'persona');
-  const preferencesDoc = await read('preferences.yaml', 'preferences');
-  const skillsDoc = await read('skills.yaml', 'skills');
-  const experienceDocs: { file: string; doc: unknown }[] = [];
-  for (const file of experienceFiles) {
-    experienceDocs.push({ file, doc: await read(file, 'experience') });
   }
 
   const persona = validate('persona.yaml', PersonaSchema, personaDoc);
@@ -211,9 +162,93 @@ export async function loadPersona(personaDir: string): Promise<LoadedPersona> {
     });
   }
 
-  if (issues.length || !persona || !preferences || !skills) {
+  if (issues.length || !persona || !preferences || !skills) return { issues };
+  return { issues, data: { persona, preferences, experiences, skills } };
+}
+
+export async function loadPersona(personaDir: string): Promise<LoadedPersona> {
+  const issues: PersonaIssue[] = [];
+  const report = (file: string, at: string, message: string) => {
+    issues.push({ file, path: at, message });
+  };
+
+  // Migrated files, written only after everything validates.
+  const pending: { file: string; text: string; from: number }[] = [];
+
+  /** Returns the migrated document, or undefined after reporting why not. */
+  async function read(file: string, kind: FileKind): Promise<unknown> {
+    let doc: unknown;
+    let body: string | undefined;
+    try {
+      let source = await readFile(path.join(personaDir, file), 'utf8');
+      if (file.endsWith('.md')) {
+        ({ yaml: source, body } = splitFrontmatter(source));
+      }
+      doc = parse(source);
+    } catch (error) {
+      if (isMissing(error)) report(file, '', 'file not found');
+      else report(file, '', (error as Error).message.split('\n')[0]);
+      return undefined;
+    }
+
+    const from = prop(doc, 'schema_version');
+    if (typeof from !== 'number' || !Number.isInteger(from)) return doc;
+    if (from > CURRENT_SCHEMA_VERSION) {
+      report(
+        file,
+        'schema_version',
+        `data is from a newer version (${from}), this app supports up to ${CURRENT_SCHEMA_VERSION}`,
+      );
+      return undefined;
+    }
+    if (from === CURRENT_SCHEMA_VERSION) return doc;
+    try {
+      const migrated = migrate(kind, doc as Record<string, unknown>);
+      const yaml = stringify(migrated);
+      const text = body === undefined ? yaml : `---\n${yaml}---\n${body}`;
+      pending.push({ file, text, from });
+      return migrated;
+    } catch (error) {
+      const reason = (error as Error).message;
+      report(
+        file,
+        'schema_version',
+        `migration from ${from} failed: ${reason}`,
+      );
+      return undefined;
+    }
+  }
+
+  const names = await readdir(path.join(personaDir, 'experiences')).catch(
+    (error: unknown) => {
+      if (isMissing(error)) return [];
+      throw error;
+    },
+  );
+  const experienceFiles = names
+    .filter((name) => name.endsWith('.md'))
+    .sort()
+    .map((name) => `experiences/${name}`);
+
+  const personaDoc = await read('persona.yaml', 'persona');
+  const preferencesDoc = await read('preferences.yaml', 'preferences');
+  const skillsDoc = await read('skills.yaml', 'skills');
+  const experienceDocs: { file: string; doc: unknown }[] = [];
+  for (const file of experienceFiles) {
+    experienceDocs.push({ file, doc: await read(file, 'experience') });
+  }
+
+  const checked = checkPersona({
+    persona: personaDoc,
+    preferences: preferencesDoc,
+    skills: skillsDoc,
+    experiences: experienceDocs,
+  });
+  issues.push(...checked.issues);
+  if (issues.length || !checked.data) {
     throw new PersonaValidationError(issues);
   }
+  const { data } = checked;
 
   // The copy comes after validation, so a load that fails writes nothing at all.
   if (pending.length) {
@@ -227,10 +262,9 @@ export async function loadPersona(personaDir: string): Promise<LoadedPersona> {
     }
   }
 
-  const data = { persona, preferences, experiences, skills };
   return {
     data,
     personaVersion: personaVersion(data),
-    sensitivePaths: persona.sensitive_fields,
+    sensitivePaths: data.persona.sensitive_fields,
   };
 }
