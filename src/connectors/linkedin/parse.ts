@@ -2,35 +2,11 @@
 // ponytail: string and regex scanning, not an HTML parser; it assumes title,
 // company and location never nest a tag of their own name. Add a parser
 // dependency if the markup outgrows that.
+import { decodeEntities, stripTags } from '../html.js';
 import type { JobCandidate } from '../types.js';
 
 const BASE = 'https://www.linkedin.com';
 const BLOCK_MARKERS = ['authwall', 'checkpoint/challenge', 'sign in'];
-const ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  nbsp: '\u00a0',
-};
-
-export function decodeEntities(text: string): string {
-  // One pass, so `&amp;lt;` stays `&lt;`.
-  return text.replace(
-    /&(?:#(\d+)|#[xX]([\da-fA-F]+)|([a-z]+));/g,
-    (match, dec?: string, hex?: string, name?: string) => {
-      if (name) return Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : match;
-      const code = dec ? Number(dec) : parseInt(hex!, 16);
-      return code <= 0x10ffff ? String.fromCodePoint(code) : match;
-    },
-  );
-}
-
-export function stripTags(text: string): string {
-  return decodeEntities(text.replace(/<[^>]*>/g, ''))
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 // Opening tags; a `>` inside a quoted value does not end the tag.
 const tags = (html: string) => [
