@@ -114,4 +114,18 @@ export const migrations: Migration[] = [
       CREATE INDEX stage_event_job_id ON stage_event(job_id);
     `,
   },
+  {
+    version: 2,
+    name: 'llm_call',
+    sql: `
+      CREATE TABLE llm_call (
+        id INTEGER PRIMARY KEY,
+        day TEXT NOT NULL,
+        purpose TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
+
+      CREATE INDEX llm_call_day ON llm_call(day);
+    `,
+  },
 ];
