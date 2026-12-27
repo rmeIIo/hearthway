@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { t } from '../i18n';
 import { AppRoutes } from './routes';
 
@@ -41,7 +41,10 @@ test('redirects / to the jobs page', () => {
 test('nav links change the page and aria-current', async () => {
   open('/jobs');
 
-  for (const page of ['persona', 'funnel', 'runs', 'jobs'] as const) {
+  // The profiles page fetches on mount; leave that request pending.
+  vi.stubGlobal('fetch', () => new Promise(() => {}));
+  const pages = ['persona', 'funnel', 'runs', 'profiles', 'jobs'] as const;
+  for (const page of pages) {
     await userEvent.click(link(t(`nav.${page}`)));
 
     expect(heading()).toBe(t(`page.${page}.title`));

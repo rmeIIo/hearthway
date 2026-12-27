@@ -6,6 +6,7 @@ const links = [
   { to: '/persona', label: 'nav.persona' },
   { to: '/funnel', label: 'nav.funnel' },
   { to: '/runs', label: 'nav.runs' },
+  { to: '/profiles', label: 'nav.profiles' },
 ] as const;
 
 export function Layout() {

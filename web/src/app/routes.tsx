@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './Layout';
 import { NotFound } from './NotFound';
 import { PlaceholderPage } from './PlaceholderPage';
+import { ProfilesPage } from '../profiles/ProfilesPage';
 
 export function AppRoutes() {
   return (
@@ -24,6 +25,7 @@ export function AppRoutes() {
           path="runs"
           element={<PlaceholderPage title="page.runs.title" />}
         />
+        <Route path="profiles" element={<ProfilesPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

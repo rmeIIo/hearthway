@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import * as http from 'node:http';
+import type { DatabaseSync } from 'node:sqlite';
 import { constants } from 'node:fs';
 import { access, mkdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,6 +9,7 @@ import { openDatabase } from '../db/open.js';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { createPersonaApi } from './persona-api.js';
+import { handleSearchProfiles } from './search-profile-routes.js';
 import { serveStatic } from './static.js';
 
 // Built layout: dist/server/index.js, frontend in dist/web.
@@ -22,12 +24,14 @@ function hostname(req: http.IncomingMessage): string {
 
 export function createServer({
   logger,
+  db,
   dataDir = 'data',
   behindAuthProxy = false,
   allowedHosts = [],
   webRoot = defaultWebRoot,
 }: {
   logger?: Logger;
+  db?: DatabaseSync;
   dataDir?: string;
   behindAuthProxy?: boolean;
   allowedHosts?: string[];
@@ -55,16 +59,35 @@ export function createServer({
       res.end(JSON.stringify({ status: 'ok' }));
       return;
     }
-    if (req.url?.split('?')[0] === '/api/persona') {
-      // A foreign Host means DNS rebinding: a web page reaching this server
-      // under its own domain name.
-      if (checkHost && !allowed(hostname(req))) {
-        res.writeHead(403);
+    const path = req.url?.split('?')[0];
+    const profilesDb = path?.startsWith('/api/search-profiles')
+      ? db
+      : undefined;
+    // A foreign Host means DNS rebinding: a web page reaching this server
+    // under its own domain name.
+    if (
+      (path === '/api/persona' || profilesDb) &&
+      checkHost &&
+      !allowed(hostname(req))
+    ) {
+      res.writeHead(403);
+      res.end();
+      return;
+    }
+    if (path === '/api/persona') {
+      void personaApi(req, res);
+      return;
+    }
+    if (profilesDb) {
+      try {
+        if (await handleSearchProfiles(profilesDb, req, res)) return;
+      } catch (error) {
+        // An unhandled rejection here would take the whole process down.
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
         res.end();
         return;
       }
-      void personaApi(req, res);
-      return;
     }
     if (await serve(req, res)) return;
     res.writeHead(404);
@@ -91,12 +114,6 @@ export async function start(
 
   const { host, port, dataDir, behindAuthProxy, allowedHosts } = config;
   const logger = createLogger({ secrets: config.secrets, sink });
-  const server = createServer({
-    logger,
-    dataDir,
-    behindAuthProxy,
-    allowedHosts,
-  });
   try {
     await mkdir(dataDir, { recursive: true });
   } catch (error) {
@@ -118,13 +135,22 @@ export async function start(
     process.exitCode = 1;
     return;
   }
+  let db;
   try {
-    runMigrations(openDatabase(dataDir), dataDir, undefined, logger.info);
+    db = openDatabase(dataDir);
+    runMigrations(db, dataDir, undefined, logger.info);
   } catch (error) {
     logger.error('database.startup_failed', { error: String(error) });
     process.exitCode = 1;
     return;
   }
+  const server = createServer({
+    logger,
+    db,
+    dataDir,
+    behindAuthProxy,
+    allowedHosts,
+  });
   try {
     server.listen(port, host);
     await once(server, 'listening');
