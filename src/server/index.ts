@@ -7,7 +7,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
 import { llmStatus } from '../llm/client.js';
-import { ConfigError, isLoopback, loadConfig } from './config.js';
+import { disclosureOf, hasConsent, recordConsent } from '../llm/privacy.js';
+import { ConfigError, isLoopback, loadConfig, type Config } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { createPersonaApi } from './persona-api.js';
 import { handleSearchProfiles } from './search-profile-routes.js';
@@ -30,12 +31,8 @@ export function createServer({
   behindAuthProxy = false,
   allowedHosts = [],
   webRoot = defaultWebRoot,
-  llm = llmStatus({
-    baseUrl: '',
-    apiKey: '',
-    model: '',
-    dailyCallLimit: 0,
-  }),
+  llmConfig = { baseUrl: '', apiKey: '', model: '', dailyCallLimit: 0 },
+  llm = llmStatus(llmConfig),
 }: {
   logger?: Logger;
   db?: DatabaseSync;
@@ -43,6 +40,7 @@ export function createServer({
   behindAuthProxy?: boolean;
   allowedHosts?: string[];
   webRoot?: string;
+  llmConfig?: Config['llm'];
   llm?: ReturnType<typeof llmStatus>;
 } = {}): http.Server {
   const personaApi = createPersonaApi({ dataDir, logger });
@@ -73,8 +71,12 @@ export function createServer({
       : undefined;
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.
+    const privacy = path === '/api/llm/privacy';
     if (
-      (path === '/api/persona' || path === '/api/llm/status' || profilesDb) &&
+      (path === '/api/persona' ||
+        path === '/api/llm/status' ||
+        privacy ||
+        profilesDb) &&
       checkHost &&
       !allowed(hostname(req))
     ) {
@@ -85,6 +87,42 @@ export function createServer({
     if (req.method === 'GET' && path === '/api/llm/status') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(llm));
+      return;
+    }
+    if (privacy && (req.method === 'GET' || req.method === 'POST')) {
+      // A cross-site page can POST without a preflight, which would accept the
+      // notice unseen. Browsers then send Origin and cannot send JSON.
+      if (
+        req.method === 'POST' &&
+        req.headers.origin !== undefined &&
+        req.headers['content-type']?.split(';')[0]?.trim() !==
+          'application/json'
+      ) {
+        res.writeHead(415);
+        res.end();
+        return;
+      }
+      if (!db) {
+        res.writeHead(503);
+        res.end();
+        return;
+      }
+      try {
+        if (req.method === 'POST') {
+          recordConsent(db, llmConfig);
+          res.writeHead(204);
+          res.end();
+        } else {
+          const { provider, model } = disclosureOf(llmConfig);
+          const accepted = hasConsent(db, llmConfig);
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ accepted, provider, model }));
+        }
+      } catch (error) {
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      }
       return;
     }
     if (path === '/api/persona') {
@@ -167,6 +205,7 @@ export async function start(
     dataDir,
     behindAuthProxy,
     allowedHosts,
+    llmConfig: config.llm,
     llm,
   });
   try {

@@ -9,11 +9,13 @@ import { openDatabase } from '../db/open.js';
 import { createLogger } from '../server/logger.js';
 import {
   createLlmClient,
+  LlmConsentError,
   LlmHttpError,
   LlmLimitError,
   LlmOutputError,
   llmStatus,
 } from './client.js';
+import { disclosureOf, recordConsent } from './privacy.js';
 
 const KEY = 'sk-SECRET-KEY';
 const base = {
@@ -58,9 +60,11 @@ const setup = (
   respond: () => Response = ok,
   config: Partial<typeof base> = {},
   now?: () => Date,
+  consent = true,
 ) => {
   const fetchImpl = vi.fn<typeof fetch>(async () => respond());
   const merged = { ...base, ...config };
+  if (consent) recordConsent(db, merged, new Date());
   const client = createLlmClient({
     config: merged,
     secrets: [merged.apiKey],
@@ -187,4 +191,56 @@ test('llm.call logs only metadata', async () => {
       output_count: 3,
     },
   ]);
+});
+
+const unconsented = (config: Partial<typeof base> = {}) =>
+  setup(ok, config, undefined, false);
+const calls = () => db.prepare('SELECT COUNT(*) AS n FROM llm_call').get()?.n;
+
+test('without consent nothing is fetched or counted and the error carries the request', async () => {
+  // The limit is already reached: consent is still what gets reported.
+  const { client, fetchImpl } = unconsented({
+    apiKey: KEY,
+    dailyCallLimit: 0,
+  });
+
+  const error = await client.complete(request).catch((e: Error) => e);
+
+  expect(error).toBeInstanceOf(LlmConsentError);
+  expect(error).toMatchObject({
+    purpose: 'test',
+    provider: 'http://localhost:11434/v1',
+    model: 'm1',
+    system: 'SYSTEM-PROMPT',
+    user: 'USER-PROMPT',
+  });
+  expect(JSON.stringify(error)).not.toContain(KEY);
+  expect((error as Error).message).not.toMatch(/PROMPT|SECRET/);
+  expect(fetchImpl).not.toHaveBeenCalled();
+  expect(calls()).toBe(0);
+  expect(lines).toEqual([]);
+});
+
+test('consent lets the call through until the model or base URL changes', async () => {
+  const { client, fetchImpl } = setup();
+  await client.complete(request);
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+  for (const change of [{ model: 'm2' }, { baseUrl: 'http://other/v1' }]) {
+    const changed = unconsented(change);
+    await expect(changed.client.complete(request)).rejects.toThrow(
+      LlmConsentError,
+    );
+    expect(changed.fetchImpl).not.toHaveBeenCalled();
+  }
+  expect(calls()).toBe(1);
+});
+
+test('the disclosure drops credentials and query from the base URL', () => {
+  const disclosure = disclosureOf({
+    ...base,
+    baseUrl: 'https://user:pass@api.example.com/v1/?key=abc',
+  });
+  expect(disclosure.provider).toBe('https://api.example.com/v1');
+  expect(JSON.stringify(disclosure)).not.toMatch(/user|pass|key|abc/);
 });
