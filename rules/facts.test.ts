@@ -106,3 +106,17 @@ test('digits of a claimed skill name are not numbers', () => {
   };
   expect(facts.check(draft, data)).toEqual([]);
 });
+
+test('a scaled number fails, even with `~`, units pass', () => {
+  const scaled = 'bullets.0.text has a number with a scale suffix or word';
+  const suffixes = ['k', 'K', 'M', 'B', ' mil', ' milhão', ' milhões'];
+  suffixes.push(' bilhões', ' thousand', ' Million', ' billion', '-million');
+  for (const suffix of suffixes) {
+    for (const mark of ['', '~']) {
+      expect(messages(`Served ${mark}40${suffix} users.`)).toEqual([scaled]);
+    }
+  }
+  for (const unit of ['ms', ' MB', ' minutes', ' builds', ' kB']) {
+    expect(messages(`Saved 40${unit}.`)).toEqual([]);
+  }
+});

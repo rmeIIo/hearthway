@@ -5,6 +5,9 @@ import type { Issue, Rule } from './types.js';
 const GROUPED = /^[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*(?:(?!\1)[.,]\d+)?$/;
 const PLAIN = /^\d+(?:[.,]\d+)?$/;
 const YEAR = /^(19|20)\d{2}$/;
+// Right after a number. The lookahead spares units such as `ms` and `MB`.
+const SCALE =
+  /^[\s-]?(?:[kKMB]|[Mm][Ii][Ll]|[Mm][Ii][Ll](?:[Hh][ÃãAa][Oo]|[Hh][ÕõOo][Ee][Ss])|[Bb][Ii][Ll](?:[Hh][ÃãAa][Oo]|[Hh][ÕõOo][Ee][Ss])|[Tt]housands?|THOUSAND|[MmBb]illions?|MILLION|BILLION)(?![\p{L}\d])/u;
 
 export const parseNumber = (token: string) => {
   const grouped = GROUPED.exec(token);
@@ -43,7 +46,7 @@ const inPeriod = (year: number, { start, end }: Experience['period']) =>
 
 // ponytail: only claims the generator tags are checked, so an untagged tech or
 // role gets through (add a vocabulary scan when #42 lands). Numbers written as
-// words or scaled by a suffix (40k) are not understood either.
+// words are not understood either.
 export const facts: Rule = {
   id: 'facts',
   check(draft, persona) {
@@ -80,7 +83,10 @@ export const facts: Rule = {
 
       for (const match of text.matchAll(/\d+(?:[.,]\d+)*/g)) {
         const [token] = match;
-        if (YEAR.test(token)) {
+        // Scaled numbers always fail, `~` or not: 40k is not the metric 40.
+        if (SCALE.test(text.slice(match.index + token.length))) {
+          report('text', 'has a number with a scale suffix or word');
+        } else if (YEAR.test(token)) {
           if (!inPeriod(Number(token), experience.period)) {
             report('text', 'has a year outside the experience period');
           }
