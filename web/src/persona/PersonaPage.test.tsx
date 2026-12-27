@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { t } from '../i18n';
@@ -232,4 +238,111 @@ test('does not send link rows missing a label or url', async () => {
 
   await screen.findByText(t('persona.saved'));
   expect(sent(fetch).body.persona.links).toEqual(data.persona.links);
+});
+
+const type = (label: string, value: string) =>
+  userEvent.type(input(label), value);
+const click = (name: string) =>
+  userEvent.click(screen.getByRole('button', { name }));
+const check = (label: string) => userEvent.click(input(label));
+
+test('sends a new experience with a suggested slug', async () => {
+  const fetch = stub(missing(), loaded());
+  await open();
+  await click(t('persona.experience.add'));
+  await type(`${t('persona.experience.company')} 1`, 'Ação Co');
+  fireEvent.change(input(`${t('persona.experience.start')} 1`), {
+    target: { value: '2022-03' },
+  });
+  await check(`${t('persona.experience.present')} 1`);
+  await type(`${t('persona.experience.role.en')} 1`, 'Developer');
+  await click(`${t('persona.bullet.add')} 1`);
+  await type(`${t('persona.bullet.text.en')} 1.1`, 'Did it.');
+  await check(`${t('persona.bullet.pending')} 1.1`);
+
+  await save();
+
+  await screen.findByText(t('persona.saved'));
+  expect(sent(fetch).body.experiences).toEqual([
+    {
+      slug: 'acao-co-2022-03',
+      company: 'Ação Co',
+      role: { en: 'Developer' },
+      period: { start: '2022-03', end: 'present' },
+      bullets: [
+        {
+          id: 'acao-co-2022-03-1',
+          tags: [],
+          text: { en: 'Did it.' },
+          metric: null,
+          origin: 'user',
+          confirmed: false,
+        },
+      ],
+    },
+  ]);
+});
+
+test('changing the origin keeps confirmed', async () => {
+  stub(loaded());
+  await open();
+
+  await userEvent.selectOptions(
+    screen.getByLabelText(`${t('persona.bullet.origin')} 1.1`),
+    'ai',
+  );
+
+  expect(input(`${t('persona.bullet.confirmed')} 1.1`).checked).toBe(true);
+});
+
+test('renaming or removing a bullet updates skills evidence', async () => {
+  const fetch = stub(loaded(), loaded());
+  await open();
+  const id = input(`${t('persona.bullet.id')} 1.1`);
+  await userEvent.clear(id);
+  await userEvent.type(id, 'renamed');
+
+  await save();
+
+  await screen.findByText(t('persona.saved'));
+  expect(sent(fetch).body.skills.skills[0].evidence).toEqual(['renamed']);
+  expect(sent(fetch).body.experiences[0].bullets[0]).not.toHaveProperty(
+    'evidenceId',
+  );
+
+  fetch.mockResolvedValueOnce(loaded());
+  await click(`${t('persona.bullet.remove')} 1.1`);
+  await save();
+
+  const body = JSON.parse(fetch.mock.calls[2]![1].body);
+  expect(body.skills.skills[0].evidence).toEqual([]);
+  expect(body.experiences[0].bullets).toEqual([]);
+});
+
+test('shows a metric issue on the metric field', async () => {
+  stub(
+    loaded(),
+    invalid('experiences/acme.md', 'bullets.0.metric', 'not a number'),
+  );
+  await open();
+  await check(`${t('persona.bullet.pending')} 1.1`);
+
+  await save();
+
+  await screen.findByText('not a number');
+  const metric = input(`${t('persona.bullet.metric')} 1.1`);
+  expect(metric.getAttribute('aria-invalid')).toBe('true');
+});
+
+test('keeps an experience typed while a save is pending', async () => {
+  const fetch = stub(loaded());
+  let respond!: (response: Response) => void;
+  fetch.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
+  await open();
+  await save();
+  await type(`${t('persona.experience.company')} 1`, ' Inc');
+
+  await act(async () => respond(loaded()));
+
+  expect(input(`${t('persona.experience.company')} 1`).value).toBe('Acme Inc');
 });

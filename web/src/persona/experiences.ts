@@ -10,9 +10,13 @@ export interface BulletDraft {
   metric: { pending: boolean; value: string };
   origin: Bullet['origin'];
   confirmed: boolean;
+  /** The id skills evidence still uses, while the typed one can't take it. */
+  evidenceId?: string;
 }
 
 export interface ExperienceDraft {
+  /** Not saved yet, so the slug may still follow the company and start. */
+  isNew?: boolean;
   slug: string;
   company: string;
   role: ByLang;
@@ -77,6 +81,8 @@ export const toExperience = ({
   period: { start, end: present ? 'present' : end },
   bullets: bullets.map((b) => ({
     ...b,
+    // Draft only: undefined is left out of the JSON.
+    evidenceId: undefined,
     tags: toList(b.tags),
     text: toByLang(b.text),
     // null is reported by the server; Number('') would save a 0.
@@ -106,7 +112,9 @@ export function newBullet(
   experiences: ExperienceDraft[],
   slug: string,
 ): BulletDraft {
-  const used = new Set(experiences.flatMap((e) => e.bullets.map((b) => b.id)));
+  const used = new Set(
+    experiences.flatMap((e) => e.bullets.flatMap((b) => [b.id, b.evidenceId])),
+  );
   let n = 1;
   while (used.has(`${slug}-${n}`)) n++;
   return {
@@ -131,3 +139,31 @@ export const renameBulletIn = <T extends { evidence: string[] }>(
       id !== from ? [id] : to ? [to] : [],
     ),
   }));
+
+/**
+ * Moves skill evidence to typed bullet ids. An id that is empty or taken (as
+ * happens halfway through typing) waits, so it never takes another's evidence.
+ */
+export function settleEvidence<T extends { evidence: string[] }>(
+  experiences: ExperienceDraft[],
+  skills: T[],
+) {
+  const next = experiences.map((e) => ({
+    ...e,
+    bullets: e.bullets.map((b) => ({ ...b })),
+  }));
+  const bullets = next.flatMap((e) => e.bullets);
+  let evidence = skills;
+  for (const bullet of bullets) {
+    const { id, evidenceId } = bullet;
+    if (evidenceId === undefined || !id) continue;
+    const taken = bullets.some(
+      (other) =>
+        other !== bullet && (other.id === id || other.evidenceId === id),
+    );
+    if (taken) continue;
+    evidence = renameBulletIn(evidence, evidenceId, id);
+    delete bullet.evidenceId;
+  }
+  return { experiences: next, skills: evidence };
+}

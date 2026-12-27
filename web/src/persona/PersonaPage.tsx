@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { PersonaData } from '../../../src/persona/schema';
 import { ApiError, apiFetch } from '../api/client';
+import { Alert } from '../forms/Alert';
 import { TextField } from '../forms/TextField';
 import { t, type MessageKey } from '../i18n';
 import {
   fromExperience,
+  renameBulletIn,
+  settleEvidence,
   toExperience,
   toList,
   type ExperienceDraft,
 } from './experiences';
+import { ExperiencesEditor } from './ExperiencesEditor';
 
 const CONTACT = ['email', 'phone', 'address', 'documents'] as const;
 const LANGUAGES = ['pt', 'en'] as const;
@@ -150,14 +154,6 @@ function toErrors(error: unknown, form: HTMLFormElement): Errors {
     errors[key] = errors[key] ? `${errors[key]}; ${text}` : text;
   }
   return errors;
-}
-
-function Alert({ id, message }: { id?: string; message?: string }) {
-  return message ? (
-    <p id={id} className="error" role="alert">
-      {message}
-    </p>
-  ) : null;
 }
 
 export function PersonaPage() {
@@ -539,6 +535,21 @@ export function PersonaPage() {
             {t('persona.skill.add')}
           </button>
         </fieldset>
+
+        <ExperiencesEditor
+          experiences={draft.experiences}
+          errors={errors}
+          field={field}
+          onChange={(experiences, removed) => {
+            const skills = (removed ?? []).reduce(
+              (list, id) => renameBulletIn(list, id, ''),
+              draft.skills,
+            );
+            update(settleEvidence(experiences, skills));
+            // Row errors are keyed by position, as in removeRow.
+            if (removed) setErrors({});
+          }}
+        />
 
         <Alert message={errors['']} />
         {status === 'persona.saved' && <p role="status">{t(status)}</p>}

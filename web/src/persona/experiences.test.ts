@@ -5,6 +5,7 @@ import {
   fromExperience,
   newBullet,
   renameBulletIn,
+  settleEvidence,
   slugify,
   toExperience,
 } from './experiences';
@@ -57,4 +58,22 @@ test('renameBulletIn rewrites or removes evidence', () => {
 
   expect(renameBulletIn(skills, 'a', 'c')[0]!.evidence).toEqual(['c', 'b']);
   expect(renameBulletIn(skills, 'a', '')[0]!.evidence).toEqual(['b']);
+});
+
+test('an id passing through a taken one leaves its evidence alone', () => {
+  const experience = acme();
+  const [first, second] = experience.bullets;
+  const skills = [{ evidence: [first!.id] }, { evidence: [second!.id] }];
+  second!.evidenceId = second!.id;
+  second!.id = first!.id;
+
+  const halfway = settleEvidence([experience], skills);
+  expect(halfway.skills).toEqual(skills);
+
+  halfway.experiences[0]!.bullets[1]!.id = `${first!.id}0`;
+  const done = settleEvidence(halfway.experiences, halfway.skills);
+  expect(done.skills.map((s) => s.evidence)).toEqual([
+    [first!.id],
+    [`${first!.id}0`],
+  ]);
 });
