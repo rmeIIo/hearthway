@@ -8,18 +8,41 @@ import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
+import { createPersonaApi } from './persona-api.js';
 import { handleSearchProfiles } from './search-profile-routes.js';
 import { serveStatic } from './static.js';
 
 // Built layout: dist/server/index.js, frontend in dist/web.
 const defaultWebRoot = fileURLToPath(new URL('../web', import.meta.url));
 
+/** Host header without port and IPv6 brackets, or '' when unreadable. */
+function hostname(req: http.IncomingMessage): string {
+  const url = `http://${req.headers.host ?? ''}`;
+  if (!URL.canParse(url)) return '';
+  return new URL(url).hostname.replace(/^\[|\]$/g, '');
+}
+
 export function createServer({
   logger,
   db,
+  dataDir = 'data',
+  behindAuthProxy = false,
+  allowedHosts = [],
   webRoot = defaultWebRoot,
-}: { logger?: Logger; db?: DatabaseSync; webRoot?: string } = {}): http.Server {
+}: {
+  logger?: Logger;
+  db?: DatabaseSync;
+  dataDir?: string;
+  behindAuthProxy?: boolean;
+  allowedHosts?: string[];
+  webRoot?: string;
+} = {}): http.Server {
+  const personaApi = createPersonaApi({ dataDir, logger });
   const serve = serveStatic(webRoot);
+  // A proxy with no list is trusted to validate the Host itself.
+  const checkHost = !behindAuthProxy || allowedHosts.length > 0;
+  const allowed = (name: string) =>
+    isLoopback(name) || allowedHosts.includes(name);
   return http.createServer(async (req, res) => {
     const startedAt = performance.now();
     res.on('close', () => {
@@ -36,9 +59,28 @@ export function createServer({
       res.end(JSON.stringify({ status: 'ok' }));
       return;
     }
-    if (db && req.url?.startsWith('/api/search-profiles')) {
+    const path = req.url?.split('?')[0];
+    const profilesDb = path?.startsWith('/api/search-profiles')
+      ? db
+      : undefined;
+    // A foreign Host means DNS rebinding: a web page reaching this server
+    // under its own domain name.
+    if (
+      (path === '/api/persona' || profilesDb) &&
+      checkHost &&
+      !allowed(hostname(req))
+    ) {
+      res.writeHead(403);
+      res.end();
+      return;
+    }
+    if (path === '/api/persona') {
+      void personaApi(req, res);
+      return;
+    }
+    if (profilesDb) {
       try {
-        if (await handleSearchProfiles(db, req, res)) return;
+        if (await handleSearchProfiles(profilesDb, req, res)) return;
       } catch (error) {
         // An unhandled rejection here would take the whole process down.
         logger?.error('http.request_failed', { error: String(error) });
@@ -70,7 +112,7 @@ export async function start(
     return;
   }
 
-  const { host, port, dataDir } = config;
+  const { host, port, dataDir, behindAuthProxy, allowedHosts } = config;
   const logger = createLogger({ secrets: config.secrets, sink });
   try {
     await mkdir(dataDir, { recursive: true });
@@ -102,7 +144,13 @@ export async function start(
     process.exitCode = 1;
     return;
   }
-  const server = createServer({ logger, db });
+  const server = createServer({
+    logger,
+    db,
+    dataDir,
+    behindAuthProxy,
+    allowedHosts,
+  });
   try {
     server.listen(port, host);
     await once(server, 'listening');

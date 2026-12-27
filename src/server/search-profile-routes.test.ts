@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,3 +88,12 @@ test.each([
     expect(listSearchProfiles(db)).toEqual(before);
   },
 );
+
+test('a foreign Host is refused (DNS rebinding)', async () => {
+  // fetch does not let the Host header be set.
+  const req = request(url, { headers: { host: 'attacker.example' } }).end();
+  const [res] = await once(req, 'response');
+  res.resume();
+
+  expect(res.statusCode).toBe(403);
+});
