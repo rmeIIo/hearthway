@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import * as http from 'node:http';
+import type { DatabaseSync } from 'node:sqlite';
 import { constants } from 'node:fs';
 import { access, mkdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -7,6 +8,7 @@ import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
+import { handleSearchProfiles } from './search-profile-routes.js';
 import { serveStatic } from './static.js';
 
 // Built layout: dist/server/index.js, frontend in dist/web.
@@ -14,8 +16,9 @@ const defaultWebRoot = fileURLToPath(new URL('../web', import.meta.url));
 
 export function createServer({
   logger,
+  db,
   webRoot = defaultWebRoot,
-}: { logger?: Logger; webRoot?: string } = {}): http.Server {
+}: { logger?: Logger; db?: DatabaseSync; webRoot?: string } = {}): http.Server {
   const serve = serveStatic(webRoot);
   return http.createServer(async (req, res) => {
     const startedAt = performance.now();
@@ -32,6 +35,17 @@ export function createServer({
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ status: 'ok' }));
       return;
+    }
+    if (db && req.url?.startsWith('/api/search-profiles')) {
+      try {
+        if (await handleSearchProfiles(db, req, res)) return;
+      } catch (error) {
+        // An unhandled rejection here would take the whole process down.
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+        return;
+      }
     }
     if (await serve(req, res)) return;
     res.writeHead(404);
@@ -58,7 +72,6 @@ export async function start(
 
   const { host, port, dataDir } = config;
   const logger = createLogger({ secrets: config.secrets, sink });
-  const server = createServer({ logger });
   try {
     await mkdir(dataDir, { recursive: true });
   } catch (error) {
@@ -80,13 +93,16 @@ export async function start(
     process.exitCode = 1;
     return;
   }
+  let db;
   try {
-    runMigrations(openDatabase(dataDir), dataDir, undefined, logger.info);
+    db = openDatabase(dataDir);
+    runMigrations(db, dataDir, undefined, logger.info);
   } catch (error) {
     logger.error('database.startup_failed', { error: String(error) });
     process.exitCode = 1;
     return;
   }
+  const server = createServer({ logger, db });
   try {
     server.listen(port, host);
     await once(server, 'listening');
