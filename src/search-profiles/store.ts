@@ -1,13 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
+import { LEVELS } from '../prefilter/levels.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 const schema = z.strictObject({
   keyword: text(200),
   location: z.string().trim().max(200).nullable().optional(),
-  // No fixed enum yet: the prefilter card owns it.
-  experience_levels: z.array(text(30).toLowerCase()).max(10).optional(),
+  experience_levels: z
+    .array(text(30).toLowerCase().pipe(z.enum(LEVELS)))
+    .max(10)
+    .optional(),
   remote: z.boolean().optional(),
   source_ids: z.array(z.string().trim().min(1)).max(20).optional(),
   enabled: z.boolean().optional(),

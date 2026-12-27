@@ -42,6 +42,10 @@ test.each([
   [{ keyword: 'a', location: 'a'.repeat(201) }, 'location'],
   [{ keyword: 'a', experience_levels: 'mid' }, 'experience_levels'],
   [{ keyword: 'a', experience_levels: ['mid', ''] }, 'experience_levels'],
+  [
+    { keyword: 'a', experience_levels: ['principal-engineer'] },
+    'experience_levels',
+  ],
   [{ keyword: 'a', remote: 'any' }, 'remote'],
   [{ keyword: 'a', source_ids: [''] }, 'source_ids'],
   [{ keyword: 'a', enabled: 1 }, 'enabled'],
