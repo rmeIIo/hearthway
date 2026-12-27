@@ -467,6 +467,55 @@ fieldset > button {
   gap: 12px;
 }
 
+/* Job list */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.filters .field {
+  width: 16rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.job-table {
+  width: 100%;
+  background: var(--color-card);
+  border-collapse: collapse;
+}
+
+.job-table th,
+.job-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.job-table th {
+  font-weight: 500;
+}
+
+/* A very long title wraps instead of widening the table. */
+.job-table td:first-child {
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}
+
+.job-table tr.highlight {
+  background: var(--color-raised);
+}
+
+.job-table strong {
+  color: var(--color-link);
+}
+
 /* Privacy dialog */
 
 .privacy-notice {

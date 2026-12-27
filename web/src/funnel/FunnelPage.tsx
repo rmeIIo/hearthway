@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch } from '../api/client';
 import { t } from '../i18n';
 
-type Stage =
+export type Stage =
   | 'new'
   | 'triaged'
   | 'resume_ready'
