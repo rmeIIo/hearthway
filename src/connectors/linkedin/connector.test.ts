@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import type { SearchProfile } from '../../search-profiles/store.js';
 import { runConnectorContract } from '../contract.js';
+import { RateLimitError, type ReplayResponse } from '../types.js';
 import { linkedinConnector } from './index.js';
+import { parseSearchPage } from './parse.js';
 
 const base =
   'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search';
@@ -67,5 +70,87 @@ describe('linkedinConnector', () => {
         { [`${base}?${query}`]: '' },
       ),
     ).resolves.toEqual([]);
+  });
+});
+
+const fixture = (name: string) =>
+  readFileSync(
+    new URL(
+      `../../../test/fixtures/connectors/linkedin/${name}`,
+      import.meta.url,
+    ),
+    'utf8',
+  );
+const replay = (response: string | ReplayResponse) =>
+  runConnectorContract(setup().connector, search, { [url]: response });
+const candidate = (title: string, company: string, apply_url: string) => ({
+  title,
+  company,
+  apply_url,
+  description: null,
+});
+const expected = [
+  {
+    ...candidate(
+      'Backend Developer',
+      'Acme',
+      'https://pt.linkedin.com/jobs/view/example-1',
+    ),
+    location: 'Springfield',
+  },
+  {
+    ...candidate(
+      'Platform Engineer',
+      'Globex',
+      'https://www.linkedin.com/jobs/view/example-2',
+    ),
+    location: 'Shelbyville',
+  },
+  {
+    ...candidate(
+      'Data Engineer',
+      'Initech & Sons',
+      'https://www.linkedin.com/jobs/view/example-3',
+    ),
+    location: null,
+  },
+];
+
+describe('linkedinConnector on recorded responses', () => {
+  test('reads the captured search page', async () => {
+    await expect(replay(fixture('search.html'))).resolves.toEqual(expected);
+  });
+
+  test('yields one candidate per canonical URL', async () => {
+    const page = fixture('search.html');
+    await expect(replay(page + page)).resolves.toEqual(expected);
+  });
+
+  test('drops and counts masked titles and foreign hosts', async () => {
+    const page = fixture('malformed.html');
+    await expect(replay(page)).resolves.toMatchObject([
+      { title: 'Backend Developer' },
+    ]);
+    expect(parseSearchPage(page).dropped).toBe(2);
+  });
+
+  test('rejects a block page with an explicit message', async () => {
+    await expect(replay(fixture('block-page.html'))).rejects.toThrow(
+      'LinkedIn returned a block page',
+    );
+  });
+
+  test('returns no jobs for an empty results page', async () => {
+    await expect(replay(fixture('empty.html'))).resolves.toEqual([]);
+  });
+
+  test.each([
+    (JSON.parse(fixture('rate-limited.json')) as ReplayResponse).status,
+    999,
+    403,
+  ])('rejects with RateLimitError on a %i', async (status) => {
+    const error = await replay({ status }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RateLimitError);
+    expect(error).toMatchObject({ sourceId: 'linkedin', status });
   });
 });
