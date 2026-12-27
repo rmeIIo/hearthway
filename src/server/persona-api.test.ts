@@ -113,6 +113,23 @@ test('PUT with an empty name names the field and changes nothing', async () => {
   expect(await snapshot()).toEqual(before);
 });
 
+test.each(['role', 'level'])('PUT refuses an empty target.%s', async (field) => {
+  const { data } = (await get()).body;
+  data.persona.target[field] = '';
+  const before = await snapshot();
+
+  const { status, body } = await put(JSON.stringify(data));
+
+  expect(status).toBe(422);
+  expect(body.issues).toContainEqual(
+    expect.objectContaining({
+      file: 'persona.yaml',
+      path: `target.${field}`,
+    }),
+  );
+  expect(await snapshot()).toEqual(before);
+});
+
 test('PUT refuses a slug that escapes the directory', async () => {
   const { data } = (await get()).body;
   data.experiences[0].slug = '../x';

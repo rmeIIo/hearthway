@@ -20,7 +20,7 @@ export const PersonaSchema = z.strictObject({
   }),
   links: z.array(z.strictObject({ label: text, url: text })),
   languages: z.array(lang).min(1),
-  target: z.strictObject({ role: text, level: text }),
+  target: z.strictObject({ role: text.min(1), level: text.min(1) }),
   sensitive_fields: list,
 });
 
