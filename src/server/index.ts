@@ -7,16 +7,38 @@ import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
+import { createPersonaApi } from './persona-api.js';
 import { serveStatic } from './static.js';
 
 // Built layout: dist/server/index.js, frontend in dist/web.
 const defaultWebRoot = fileURLToPath(new URL('../web', import.meta.url));
 
+/** Host header without port and IPv6 brackets, or '' when unreadable. */
+function hostname(req: http.IncomingMessage): string {
+  const url = `http://${req.headers.host ?? ''}`;
+  if (!URL.canParse(url)) return '';
+  return new URL(url).hostname.replace(/^\[|\]$/g, '');
+}
+
 export function createServer({
   logger,
+  dataDir = 'data',
+  behindAuthProxy = false,
+  allowedHosts = [],
   webRoot = defaultWebRoot,
-}: { logger?: Logger; webRoot?: string } = {}): http.Server {
+}: {
+  logger?: Logger;
+  dataDir?: string;
+  behindAuthProxy?: boolean;
+  allowedHosts?: string[];
+  webRoot?: string;
+} = {}): http.Server {
+  const personaApi = createPersonaApi({ dataDir, logger });
   const serve = serveStatic(webRoot);
+  // A proxy with no list is trusted to validate the Host itself.
+  const checkHost = !behindAuthProxy || allowedHosts.length > 0;
+  const allowed = (name: string) =>
+    isLoopback(name) || allowedHosts.includes(name);
   return http.createServer(async (req, res) => {
     const startedAt = performance.now();
     res.on('close', () => {
@@ -31,6 +53,17 @@ export function createServer({
     if (req.method === 'GET' && req.url === '/health') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ status: 'ok' }));
+      return;
+    }
+    if (req.url?.split('?')[0] === '/api/persona') {
+      // A foreign Host means DNS rebinding: a web page reaching this server
+      // under its own domain name.
+      if (checkHost && !allowed(hostname(req))) {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
+      void personaApi(req, res);
       return;
     }
     if (await serve(req, res)) return;
@@ -56,9 +89,14 @@ export async function start(
     return;
   }
 
-  const { host, port, dataDir } = config;
+  const { host, port, dataDir, behindAuthProxy, allowedHosts } = config;
   const logger = createLogger({ secrets: config.secrets, sink });
-  const server = createServer({ logger });
+  const server = createServer({
+    logger,
+    dataDir,
+    behindAuthProxy,
+    allowedHosts,
+  });
   try {
     await mkdir(dataDir, { recursive: true });
   } catch (error) {

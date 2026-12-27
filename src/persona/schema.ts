@@ -11,7 +11,7 @@ const byLang = z
 
 export const PersonaSchema = z.strictObject({
   schema_version: version,
-  identity: z.strictObject({ name: text, headline: text }),
+  identity: z.strictObject({ name: text.min(1), headline: text }),
   contact: z.strictObject({
     email: text.optional(),
     phone: text.optional(),

@@ -9,6 +9,7 @@ export type Config = {
   port: number;
   dataDir: string;
   behindAuthProxy: boolean;
+  allowedHosts: string[];
   llm: {
     baseUrl: string;
     apiKey: string;
@@ -121,6 +122,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host,
     port: int('HEARTHWAY_PORT', 3000, 1, 65535),
     behindAuthProxy,
+    // Host names only, no port. Separate from the bind flag above.
+    allowedHosts: (vars.HEARTHWAY_ALLOWED_HOSTS ?? '')
+      .split(',')
+      .map((name) => name.trim().toLowerCase())
+      .filter(Boolean),
     dataDir: vars.HEARTHWAY_DATA_DIR ?? 'data',
     llm: {
       baseUrl: url('LLM_BASE_URL'),
