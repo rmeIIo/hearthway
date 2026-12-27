@@ -4,10 +4,13 @@ import type { DatabaseSync } from 'node:sqlite';
 import { constants } from 'node:fs';
 import { access, mkdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { linkedinConnector } from '../connectors/linkedin/index.js';
 import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
 import { llmStatus } from '../llm/client.js';
 import { disclosureOf, hasConsent, recordConsent } from '../llm/privacy.js';
+import { parseSchedule } from '../scheduler/cron.js';
+import { startScheduler } from '../scheduler/index.js';
 import { ConfigError, isLoopback, loadConfig, type Config } from './config.js';
 import { handleFunnel } from './funnel-routes.js';
 import { handleJobs } from './job-list-routes.js';
@@ -266,6 +269,15 @@ export async function start(
       { host },
     );
   }
+  const scheduler = startScheduler({
+    db,
+    dataDir,
+    connectors: [linkedinConnector()],
+    sources: config.sources,
+    schedules: parseSchedule(config.collectionSchedule),
+    logger,
+  });
+  server.on('close', () => scheduler.stop());
   return server;
 }
 
