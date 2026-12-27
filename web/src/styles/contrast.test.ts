@@ -18,6 +18,7 @@ test('matches known ratios', () => {
 test.each([
   ['text', 4.5],
   ['link', 4.5],
+  ['muted', 4.5],
   ['border', 3],
   ['focus', 3],
 ])('%s has at least %s:1 against the background', (name, min) => {

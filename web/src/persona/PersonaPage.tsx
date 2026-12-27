@@ -348,7 +348,7 @@ export function PersonaPage() {
         <fieldset>
           <legend>{t('persona.links')}</legend>
           {draft.links.map((link, i) => (
-            <div key={i} className="field">
+            <div key={i} className="row">
               {field(
                 `persona.yaml:links.${i}.label`,
                 `${t('persona.link.label')} ${i + 1}`,
@@ -508,7 +508,7 @@ export function PersonaPage() {
         <fieldset>
           <legend>{t('persona.skills')}</legend>
           {draft.skills.map((skill, i) => (
-            <div key={i} className="field">
+            <div key={i} className="row">
               {field(
                 `skills.yaml:skills.${i}.name`,
                 `${t('persona.skill.name')} ${i + 1}`,

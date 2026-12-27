@@ -1,10 +1,15 @@
 /* Palette tokens: contrast.test.ts checks these pairs. Use #rrggbb only. */
 :root {
-  --color-bg: #ffffff;
-  --color-text: #1f2328;
-  --color-link: #0b57d0;
-  --color-border: #767676;
-  --color-focus: #0b57d0;
+  --color-bg: #fafafa;
+  --color-text: #171717;
+  --color-muted: #666666;
+  --color-link: #a8431a; /* ember: the one accent */
+  --color-border: #878787; /* inputs */
+  --color-focus: #a8431a;
+  --color-card: #ffffff;
+  --color-raised: #efefef;
+  --color-line: rgb(23 23 23 / 9%); /* hairline */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 *,
@@ -17,9 +22,36 @@ body {
   margin: 0;
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  font:
+    14px/20px system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 500;
+}
+
+h1 {
+  margin-bottom: 24px;
+  font-size: 28px;
+  line-height: 32px;
+}
+
+h2 {
+  font-size: 16px;
+}
+
+h3 {
+  font-size: 14px;
+}
+
+p {
+  margin: 0;
 }
 
 a {
@@ -27,40 +59,47 @@ a {
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-focus);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 .skip-link {
   position: absolute;
-  top: 0.5rem;
-  left: 0.5rem;
-  padding: 0.5rem 1rem;
-  background: var(--color-bg);
+  top: 8px;
+  left: 8px;
+  padding: 8px 16px;
+  background: var(--color-card);
   transform: translateY(-200%);
-  transition: transform 0.15s;
+  transition: transform 160ms var(--ease);
 }
 
 .skip-link:focus {
   transform: none;
 }
 
+/* Shell */
+
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0 1rem;
-  border-bottom: 1px solid var(--color-border);
+  gap: 8px 24px;
+  min-height: 56px;
+  padding: 8px 24px;
+  background: var(--color-card);
+  border-bottom: 1px solid var(--color-line);
 }
 
 .app-name {
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .nav-list {
   display: flex;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -68,24 +107,87 @@ a {
 
 .nav-list a {
   display: block;
-  padding: 0.5rem 0.75rem;
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: var(--color-muted);
+  text-decoration: none;
+  transition: background-color 160ms var(--ease);
 }
 
+.nav-list a:hover,
 .nav-list a[aria-current='page'] {
+  background: var(--color-raised);
   color: var(--color-text);
-  font-weight: 700;
-  text-decoration-thickness: 3px;
 }
 
 main {
-  padding: 1rem;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+/* Controls */
+
+input,
+select,
+button {
+  font: inherit;
+  color: inherit;
+  min-height: 36px;
+  border-radius: 8px;
+}
+
+input,
+select {
+  width: 100%;
+  min-width: 0;
+  padding: 0 8px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+}
+
+input[type='checkbox'] {
+  width: 16px;
+  min-height: 16px;
+  margin: 0 8px 0 0;
+  vertical-align: -3px;
+  accent-color: var(--color-link);
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--color-link);
+}
+
+button {
+  padding: 0 16px;
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease),
+    transform 160ms var(--ease);
+}
+
+button:hover {
+  background: var(--color-raised);
+}
+
+button:active {
+  transform: scale(0.98);
+}
+
+button[type='submit'],
+button.primary {
+  background: var(--color-link);
+  border-color: var(--color-link);
+  color: var(--color-card);
 }
 
 form {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: 16px;
   max-width: 24rem;
 }
 
@@ -93,76 +195,278 @@ form {
   display: flex;
   flex-direction: column;
   align-self: stretch;
-}
-
-input,
-button {
-  font: inherit;
-  padding: 0.25rem 0.5rem;
+  gap: 4px;
 }
 
 .error {
-  margin: 0;
-  font-weight: 700;
-}
-
-fieldset {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  gap: 0.75rem;
-  min-width: 0;
+  color: var(--color-link);
+  font-weight: 500;
 }
 
 .actions {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
+}
+
+/* Persona: one card per group, fields in two columns */
+
+form:has(> fieldset) {
+  max-width: 48rem;
+}
+
+fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  align-self: stretch;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 24px;
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+}
+
+/* A floated legend lays out as an ordinary grid item inside the card. */
+legend {
+  float: left;
+  grid-column: 1 / -1;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+fieldset fieldset {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  align-items: end;
+  padding: 16px 0 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+fieldset fieldset > p {
+  grid-column: 1 / -1;
+}
+
+fieldset > button {
+  justify-self: start;
+}
+
+.field label:has(input[type='checkbox']) {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 16px;
+}
+
+.row > .field:has(.error) {
+  align-self: start;
+}
+
+/* Search profiles: list beside the new profile form */
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24rem;
+  align-items: start;
+  gap: 32px;
+}
+
+.split > section {
+  grid-column: 2;
+  grid-row: 1;
+  padding: 24px;
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+}
+
+.split > section h2 {
+  margin-bottom: 16px;
 }
 
 .profile-list {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  gap: 8px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .profile-list li {
-  border-bottom: 1px solid var(--color-border);
-  padding-bottom: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  padding: 16px 20px;
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
 }
 
+.profile-list li > p {
+  grid-column: 1;
+  color: var(--color-muted);
+}
+
+.profile-list li > .actions {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+}
+
+.profile-list li > form {
+  grid-column: 1 / -1;
+}
+
+.state::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border: 1px solid var(--color-muted);
+  border-radius: 50%;
+}
+
+.state.on::before {
+  background: var(--color-link);
+  border-color: var(--color-link);
+}
+
+/* Funnel: the six stages of the way on one row, the exits below */
+
 .board {
-  display: flex;
-  gap: 1rem;
-  overflow-x: auto;
-  /* Room for the focus outline, which the scroll box would clip. */
-  padding: 0.25rem;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 32px 12px;
 }
 
 .board section {
-  flex: 0 0 16rem;
-  border: 1px solid var(--color-border);
-  padding: 0 0.5rem;
+  min-width: 0;
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin-bottom: 12px;
+  padding-top: 20px;
+}
+
+.stage h2 {
+  font-size: 14px;
+}
+
+.count {
+  color: var(--color-link);
+  font-weight: 600;
+}
+
+.count.zero {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+
+/* The route line: a dot per stage, joined up to the offer. */
+.board section:nth-child(-n + 6) .stage::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  background: var(--color-link);
+  border-radius: 50%;
+}
+
+.board section:nth-child(-n + 5) .stage::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 14px;
+  right: -8px;
+  height: 2px;
+  background: var(--color-line);
+}
+
+.board section:nth-child(n + 7) {
+  border-top: 1px solid var(--color-line);
+}
+
+.board section > p {
+  color: var(--color-muted);
+  font-size: 13px;
 }
 
 .board ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .board ul > li {
-  border-top: 1px solid var(--color-border);
-  padding-bottom: 0.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
 }
 
-.board select,
-.board input {
-  font: inherit;
-  min-width: 0;
+.board ul > li > h3 + p {
+  margin-top: -6px;
+  color: var(--color-muted);
 }
+
+.board select {
+  min-height: 32px;
+  border-color: var(--color-line);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.board details {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.board summary {
+  cursor: pointer;
+}
+
+.board ol {
+  margin: 8px 0 0;
+  padding-left: 16px;
+}
+
+.board form {
+  gap: 12px;
+}
+
+/* Privacy dialog */
 
 .privacy-notice {
-  max-width: min(40rem, 100% - 2rem);
-  background: var(--color-bg);
+  max-width: min(40rem, 100% - 32px);
+  padding: 24px;
+  background: var(--color-card);
   color: var(--color-text);
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
 }
 
 /* The whole text must be readable: wrap instead of clipping. */
@@ -171,16 +475,40 @@ fieldset {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 640px) {
-  .header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-    padding-bottom: 0.5rem;
+@media (max-width: 1100px) {
+  .board {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .nav-list {
-    flex-direction: column;
+  /* The line cannot join stages that wrap. */
+  .board section .stage::after {
+    display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .split > section,
+  .profile-list {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .header,
+  main {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .board,
+  fieldset,
+  .row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

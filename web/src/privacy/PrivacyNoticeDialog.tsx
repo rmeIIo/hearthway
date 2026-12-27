@@ -51,7 +51,7 @@ export function PrivacyNoticeDialog({
         <button type="button" ref={cancel} onClick={onCancel}>
           {t('privacy.cancel')}
         </button>
-        <button type="button" onClick={onAccept}>
+        <button type="button" className="primary" onClick={onAccept}>
           {t('privacy.accept')}
         </button>
       </div>
