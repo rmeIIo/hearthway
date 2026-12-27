@@ -32,4 +32,6 @@ export interface Connector {
     search: SearchProfile,
     ctx: ConnectorContext,
   ): Promise<JobCandidate[]>;
+  // For sources whose listing has no description; called for approved jobs only.
+  describe?(job: JobCandidate, ctx: ConnectorContext): Promise<string | null>;
 }
