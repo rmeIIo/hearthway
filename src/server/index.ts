@@ -74,8 +74,9 @@ export function createServer({
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.
     const privacy = path === '/api/llm/privacy';
+    const persona = path === '/api/persona' || path === '/api/persona/example';
     if (
-      (path === '/api/persona' ||
+      (persona ||
         path === '/api/llm/status' ||
         privacy ||
         profilesDb ||
@@ -128,7 +129,7 @@ export function createServer({
       }
       return;
     }
-    if (path === '/api/persona') {
+    if (persona) {
       void personaApi(req, res);
       return;
     }

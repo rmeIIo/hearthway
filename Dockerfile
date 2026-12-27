@@ -12,6 +12,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/examples ./examples
 ENV NODE_ENV=production \
     HEARTHWAY_HOST=0.0.0.0 \
     HEARTHWAY_PORT=3000 \

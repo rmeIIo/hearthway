@@ -1,6 +1,8 @@
 import { access } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   loadPersona,
   PersonaValidationError,
@@ -26,12 +28,22 @@ async function readBody(req: IncomingMessage): Promise<string | undefined> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+/** src/server/ is two levels below the root, dist/src/server/ is three. */
+export function findExamplesDir(moduleUrl = import.meta.url): string {
+  const at = (root: string) =>
+    fileURLToPath(new URL(`${root}/examples/persona`, moduleUrl));
+  const fromSource = at('../..');
+  return existsSync(fromSource) ? fromSource : at('../../..');
+}
+
 export function createPersonaApi({
   dataDir,
   logger,
+  examplesDir = findExamplesDir(),
 }: {
   dataDir: string;
   logger?: Logger;
+  examplesDir?: string;
 }) {
   // savePersona and loadPersona put backups next to it, in <dataDir>/backups.
   const personaDir = path.join(dataDir, 'persona');
@@ -73,14 +85,30 @@ export function createPersonaApi({
     return [200, await exclusive(() => savePersona(personaDir, bundle))];
   }
 
-  async function route(req: IncomingMessage): Promise<Reply> {
+  // ponytail: reads the repo example directly, so no queue; a migration in that
+  // directory would write into the repo. Copy it elsewhere first if that hurts.
+  async function getExample(): Promise<Reply> {
+    const { data, personaVersion } = await loadPersona(examplesDir);
+    return [200, { data, personaVersion }];
+  }
+
+  async function route(
+    req: IncomingMessage,
+    isExample: boolean,
+  ): Promise<Reply> {
+    if (isExample) {
+      if (req.method === 'GET') return getExample();
+      return [405, { error: 'method_not_allowed' }];
+    }
     if (req.method === 'GET') return exclusive(get);
     if (req.method === 'PUT') return put(req);
     return [405, { error: 'method_not_allowed' }];
   }
 
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const [status, body] = await route(req).catch((error: unknown): Reply => {
+    const isExample = req.url?.split('?')[0] === '/api/persona/example';
+    const reply = route(req, isExample);
+    const [status, body] = await reply.catch((error: unknown): Reply => {
       if (error instanceof PersonaValidationError) {
         return [422, { error: 'invalid_persona', issues: error.issues }];
       }
@@ -94,7 +122,7 @@ export function createPersonaApi({
     });
     res.writeHead(status, {
       'content-type': 'application/json',
-      ...(status === 405 && { allow: 'GET, PUT' }),
+      ...(status === 405 && { allow: isExample ? 'GET' : 'GET, PUT' }),
     });
     res.end(JSON.stringify(body));
   };
