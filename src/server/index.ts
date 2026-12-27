@@ -8,6 +8,7 @@ import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
 import { llmStatus } from '../llm/client.js';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
+import { handleFunnel } from './funnel-routes.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { createPersonaApi } from './persona-api.js';
 import { handleSearchProfiles } from './search-profile-routes.js';
@@ -71,10 +72,14 @@ export function createServer({
     const profilesDb = path?.startsWith('/api/search-profiles')
       ? db
       : undefined;
+    const funnelDb = path?.startsWith('/api/funnel') ? db : undefined;
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.
     if (
-      (path === '/api/persona' || path === '/api/llm/status' || profilesDb) &&
+      (path === '/api/persona' ||
+        path === '/api/llm/status' ||
+        profilesDb ||
+        funnelDb) &&
       checkHost &&
       !allowed(hostname(req))
     ) {
@@ -96,6 +101,16 @@ export function createServer({
         if (await handleSearchProfiles(profilesDb, req, res)) return;
       } catch (error) {
         // An unhandled rejection here would take the whole process down.
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+        return;
+      }
+    }
+    if (funnelDb) {
+      try {
+        if (await handleFunnel(funnelDb, req, res)) return;
+      } catch (error) {
         logger?.error('http.request_failed', { error: String(error) });
         if (!res.headersSent) res.writeHead(500);
         res.end();
