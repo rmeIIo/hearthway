@@ -1,5 +1,16 @@
-import { describe, expect, test } from 'vitest';
-import { canonicalUrl, dedupHash } from './dedup.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { runMigrations } from '../db/migrate.js';
+import { openDatabase } from '../db/open.js';
+import {
+  canonicalUrl,
+  dedupHash,
+  upsertJob,
+  type JobCandidate,
+} from './dedup.js';
 
 const base = 'https://x.test/jobs/1';
 
@@ -63,5 +74,128 @@ describe('dedupHash', () => {
 
   test.each(['Разработчик', '開発者'])('hashes %s', (title) => {
     expect(hash(title)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('upsertJob', () => {
+  let root: string;
+  let db: DatabaseSync;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'hw-dedup-'));
+    db = openDatabase(root);
+    runMigrations(db, root, undefined, () => {});
+    db.exec(
+      "INSERT INTO source (id, enabled) VALUES ('linkedin', 1), ('remotive', 1)",
+    );
+  });
+
+  afterEach(() => {
+    db.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const job: JobCandidate = {
+    url: base,
+    title: 'Developer',
+    company: 'Acme',
+    location: 'Lisbon',
+    sourceId: 'linkedin',
+  };
+  const early = '2026-01-01T00:00:00.000Z';
+  const later = '2026-01-02T00:00:00.000Z';
+  const rows = () =>
+    db
+      .prepare('SELECT * FROM job ORDER BY id')
+      .all()
+      .map((row) => ({ ...row }));
+
+  test('inserts a new job with both keys', () => {
+    const url = ` ${base}?utm_source=x `;
+    const result = upsertJob(db, { ...job, url }, early);
+
+    expect(result.created).toBe(true);
+    expect(rows()).toMatchObject([
+      {
+        id: result.id,
+        canonical_url: base,
+        dedup_hash: dedupHash('Acme', 'Developer', 'Lisbon'),
+        source_id: 'linkedin',
+        title: 'Developer',
+        company: 'Acme',
+        location: 'Lisbon',
+        apply_url: url.trim(),
+        first_seen: early,
+        last_seen: early,
+      },
+    ]);
+  });
+
+  test.each<[string, Partial<JobCandidate>]>([
+    ['the same URL', {}],
+    ['tracking noise', { url: `${base}?utm_source=x`, title: 'Other' }],
+    [
+      'another source and URL',
+      { url: 'https://y.test/9', sourceId: 'remotive', company: 'ACME' },
+    ],
+    ['the same URL with another title', { title: 'Designer' }],
+  ])('%s only moves last_seen', (_name, changes) => {
+    const { id } = upsertJob(db, job, early);
+    const [before] = rows();
+
+    expect(upsertJob(db, { ...job, ...changes }, later)).toEqual({
+      id,
+      created: false,
+    });
+    expect(rows()).toEqual([{ ...before, last_seen: later }]);
+  });
+
+  test('keeps a different title and company apart', () => {
+    upsertJob(db, job, early);
+    const other = { url: `${base}0`, title: 'Designer', company: 'Globex' };
+
+    expect(upsertJob(db, { ...job, ...other }, later).created).toBe(true);
+    expect(rows()).toHaveLength(2);
+  });
+
+  test('skips the hash key when the title is empty', () => {
+    upsertJob(db, { ...job, title: '' }, early);
+    upsertJob(db, { ...job, title: '', url: `${base}0` }, early);
+
+    expect(rows()).toHaveLength(2);
+  });
+
+  test('never moves last_seen back', () => {
+    upsertJob(db, job, later);
+    upsertJob(db, job, early);
+
+    expect(rows()).toMatchObject([{ last_seen: later }]);
+  });
+
+  test('backfills a missing dedup_hash on a URL hit', () => {
+    db.prepare(
+      'INSERT INTO job (canonical_url, first_seen, last_seen) VALUES (?, ?, ?)',
+    ).run(base, early, early);
+
+    expect(upsertJob(db, job, later).created).toBe(false);
+    expect(rows()).toMatchObject([
+      { dedup_hash: dedupHash('Acme', 'Developer', 'Lisbon'), title: null },
+    ]);
+  });
+
+  test('matches by hash when the URL is invalid', () => {
+    upsertJob(db, { ...job, url: 'not a url' }, early);
+
+    expect(upsertJob(db, { ...job, url: 'not a url' }, later).created).toBe(
+      false,
+    );
+    expect(rows()).toMatchObject([{ canonical_url: null, last_seen: later }]);
+  });
+
+  test('rolls back a failed insert', () => {
+    expect(() => upsertJob(db, { ...job, sourceId: 'nope' }, early)).toThrow(
+      /FOREIGN KEY/,
+    );
+    expect(upsertJob(db, job, early).created).toBe(true);
   });
 });
