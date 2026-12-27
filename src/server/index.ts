@@ -24,15 +24,21 @@ export function createServer({
   logger,
   dataDir = 'data',
   behindAuthProxy = false,
+  allowedHosts = [],
   webRoot = defaultWebRoot,
 }: {
   logger?: Logger;
   dataDir?: string;
   behindAuthProxy?: boolean;
+  allowedHosts?: string[];
   webRoot?: string;
 } = {}): http.Server {
   const personaApi = createPersonaApi({ dataDir, logger });
   const serve = serveStatic(webRoot);
+  // A proxy with no list is trusted to validate the Host itself.
+  const checkHost = !behindAuthProxy || allowedHosts.length > 0;
+  const allowed = (name: string) =>
+    isLoopback(name) || allowedHosts.includes(name);
   return http.createServer(async (req, res) => {
     const startedAt = performance.now();
     res.on('close', () => {
@@ -50,9 +56,9 @@ export function createServer({
       return;
     }
     if (req.url?.split('?')[0] === '/api/persona') {
-      // Without a proxy, a foreign Host means DNS rebinding: a web page
-      // reaching this loopback server under its own domain name.
-      if (!behindAuthProxy && !isLoopback(hostname(req))) {
+      // A foreign Host means DNS rebinding: a web page reaching this server
+      // under its own domain name.
+      if (checkHost && !allowed(hostname(req))) {
         res.writeHead(403);
         res.end();
         return;
@@ -83,9 +89,14 @@ export async function start(
     return;
   }
 
-  const { host, port, dataDir, behindAuthProxy } = config;
+  const { host, port, dataDir, behindAuthProxy, allowedHosts } = config;
   const logger = createLogger({ secrets: config.secrets, sink });
-  const server = createServer({ logger, dataDir, behindAuthProxy });
+  const server = createServer({
+    logger,
+    dataDir,
+    behindAuthProxy,
+    allowedHosts,
+  });
   try {
     await mkdir(dataDir, { recursive: true });
   } catch (error) {

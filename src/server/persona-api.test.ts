@@ -144,6 +144,33 @@ test('a foreign Host is refused (DNS rebinding)', async () => {
   expect(res.statusCode).toBe(403);
 });
 
+test('with allowed hosts, the proxy flag does not skip the Host check', async () => {
+  // The docker-compose setup: the flag is set only to bind 0.0.0.0.
+  const exposed = createServer({
+    dataDir,
+    behindAuthProxy: true,
+    allowedHosts: ['hearthway.example'],
+  });
+  exposed.listen(0, '127.0.0.1');
+  await once(exposed, 'listening');
+  const { port } = exposed.address() as AddressInfo;
+  const status = async (host: string) => {
+    const req = request(`http://127.0.0.1:${port}/api/persona`, {
+      headers: { host },
+    }).end();
+    const [res] = await once(req, 'response');
+    res.resume();
+    return res.statusCode;
+  };
+
+  expect(await status('attacker.example')).toBe(403);
+  expect(await status('hearthway.example')).toBe(200);
+  expect(await status(`localhost:${port}`)).toBe(200);
+
+  exposed.close();
+  await once(exposed, 'close');
+});
+
 test('other methods return 405', async () => {
   const res = await fetch(url, { method: 'DELETE' });
 

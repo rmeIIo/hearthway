@@ -18,6 +18,7 @@ describe('loadConfig', () => {
       host: '127.0.0.1',
       port: 3000,
       behindAuthProxy: false,
+      allowedHosts: [],
       dataDir: 'data',
       llm: { baseUrl: '', apiKey: '', model: '', dailyCallLimit: 200 },
       matchThreshold: 70,
@@ -33,6 +34,13 @@ describe('loadConfig', () => {
       '/srv/hw',
     );
     expect(loadConfig({ HEARTHWAY_DATA_DIR: '' }).dataDir).toBe('data');
+  });
+
+  it('splits the allowed hosts', () => {
+    expect(
+      loadConfig({ HEARTHWAY_ALLOWED_HOSTS: ' Localhost, hw.example ,' })
+        .allowedHosts,
+    ).toEqual(['localhost', 'hw.example']);
   });
 
   it('finds source flags by name', () => {
