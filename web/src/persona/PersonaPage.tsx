@@ -220,6 +220,19 @@ export function PersonaPage() {
     }
   }
 
+  async function loadExample() {
+    if (!window.confirm(t('persona.example.confirm'))) return;
+    try {
+      const { data } = await apiFetch<Saved>('/persona/example');
+      setDraft(fromData(data));
+      setExperiences(data.experiences);
+      setErrors({});
+      setStatus('persona.example.loaded');
+    } catch {
+      setErrors({ '': t('persona.example.error') });
+    }
+  }
+
   const update = (patch: Partial<Draft>) => {
     setDraft((current) => current && { ...current, ...patch });
     setStatus(undefined);
@@ -274,6 +287,10 @@ export function PersonaPage() {
   return (
     <>
       {heading}
+      {/* Outside the form, so Enter in a field cannot trigger it. */}
+      <button type="button" onClick={loadExample}>
+        {t('persona.example.load')}
+      </button>
       {status === 'persona.empty' && <p>{t(status)}</p>}
       <form
         ref={form}
@@ -540,7 +557,10 @@ export function PersonaPage() {
         </fieldset>
 
         <Alert message={errors['']} />
-        {status === 'persona.saved' && <p role="status">{t(status)}</p>}
+        {(status === 'persona.saved' ||
+          status === 'persona.example.loaded') && (
+          <p role="status">{t(status)}</p>
+        )}
         <button type="submit">{t('persona.save')}</button>
       </form>
     </>

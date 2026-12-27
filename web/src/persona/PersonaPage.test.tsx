@@ -8,6 +8,7 @@ import { PersonaPage } from './PersonaPage';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const data = {
@@ -212,4 +213,49 @@ test('does not send link rows missing a label or url', async () => {
 
   await screen.findByText(t('persona.saved'));
   expect(sent(fetch).body.persona.links).toEqual(data.persona.links);
+});
+
+const loadExample = () =>
+  userEvent.click(
+    screen.getByRole('button', { name: t('persona.example.load') }),
+  );
+
+test('fills the form with the example after confirming, without saving', async () => {
+  const fetch = stub(missing(), loaded());
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  await open();
+
+  await loadExample();
+
+  await screen.findByText(t('persona.example.loaded'));
+  expect(input(t('persona.name')).value).toBe('Ada Example');
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[1]![0]).toBe('/api/persona/example');
+  expect(fetch.mock.calls[1]![1]?.method).toBeUndefined();
+});
+
+test('cancelling the example keeps the typed values and fetches nothing', async () => {
+  const fetch = stub(missing());
+  vi.spyOn(window, 'confirm').mockReturnValue(false);
+  await open();
+  await userEvent.type(input(t('persona.name')), 'Grace');
+
+  await loadExample();
+
+  expect(input(t('persona.name')).value).toBe('Grace');
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('a failed example load alerts and keeps the form', async () => {
+  stub(loaded(), new Response(null, { status: 500 }));
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  await open();
+  await userEvent.type(input(t('persona.name')), ' edited');
+
+  await loadExample();
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    t('persona.example.error'),
+  );
+  expect(input(t('persona.name')).value).toBe('Ada Example edited');
 });

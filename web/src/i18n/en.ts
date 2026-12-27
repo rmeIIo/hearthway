@@ -96,6 +96,11 @@ export const en = {
   'persona.empty': 'No persona yet. Fill the form and save.',
   'persona.error.load': 'Could not load the persona.',
   'persona.error.save': 'Could not save the persona.',
+  'persona.example.load': 'Start from the example',
+  'persona.example.confirm':
+    'Replace the form with the fictional example? Nothing is saved until you press Save.',
+  'persona.example.loaded': 'Example loaded. Review it and save.',
+  'persona.example.error': 'Could not load the example.',
   'privacy.title': 'Privacy notice',
   'privacy.intro':
     'The text below will be sent to this LLM provider. Nothing is sent until you confirm.',
