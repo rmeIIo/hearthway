@@ -42,7 +42,25 @@ const data = {
     schema_version: 1,
     skills: [{ name: 'SQL', level: 4, evidence: ['acme-api'] }],
   },
-  experiences: [{ slug: 'acme', company: 'Acme' }],
+  experiences: [
+    {
+      schema_version: 1,
+      slug: 'acme',
+      company: 'Acme',
+      role: { en: 'Developer' },
+      period: { start: '2022-03', end: 'present' },
+      bullets: [
+        {
+          id: 'acme-api',
+          tags: ['api'],
+          text: { en: 'Built the API.' },
+          metric: 'PENDING',
+          origin: 'user',
+          confirmed: true,
+        },
+      ],
+    },
+  ],
 };
 
 const loaded = () => Response.json({ data, personaVersion: 'v1' });
@@ -121,7 +139,9 @@ test('sends every contact key and keeps what the form does not edit', async () =
   expect(body.persona.contact.phone).toBe('');
   expect(body.persona.sensitive_fields).toEqual(['identity.headline']);
   expect(body.skills.skills).toEqual(data.skills.skills);
-  expect(body.experiences).toEqual(data.experiences);
+  expect(body.experiences).toEqual(
+    data.experiences.map((e) => ({ ...e, schema_version: undefined })),
+  );
 });
 
 test('shows the weights message on the group and keeps the values', async () => {
