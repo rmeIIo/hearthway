@@ -20,6 +20,9 @@ export const SourcePolicySchema = z.strictObject({
 export type JobCandidate = z.infer<typeof JobCandidateSchema>;
 export type SourcePolicy = z.infer<typeof SourcePolicySchema>;
 
+// HTTP statuses that mean the source blocked us.
+export const BLOCK_STATUSES = [403, 429, 999];
+
 // The source blocked or throttled us; `retryAfter` is in seconds.
 export class RateLimitError extends Error {
   constructor(

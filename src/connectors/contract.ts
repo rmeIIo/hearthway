@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { SearchProfile } from '../search-profiles/store.js';
 import {
+  BLOCK_STATUSES,
   JobCandidateSchema,
   RateLimitError,
   SourcePolicySchema,
@@ -9,8 +10,6 @@ import {
   type JobCandidate,
   type ReplayResponse,
 } from './types.js';
-
-const BLOCK_STATUSES = [403, 429, 999];
 
 export function replayFetch(
   recorded: Record<string, string | ReplayResponse>,
