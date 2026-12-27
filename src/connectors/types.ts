@@ -20,6 +20,20 @@ export const SourcePolicySchema = z.strictObject({
 export type JobCandidate = z.infer<typeof JobCandidateSchema>;
 export type SourcePolicy = z.infer<typeof SourcePolicySchema>;
 
+// The source blocked or throttled us; `retryAfter` is in seconds.
+export class RateLimitError extends Error {
+  constructor(
+    readonly sourceId: string,
+    readonly status: number,
+    readonly retryAfter?: number,
+  ) {
+    super(`${sourceId} blocked the request with HTTP ${status}`);
+    this.name = 'RateLimitError';
+  }
+}
+
+export type ReplayResponse = { status: number; body?: string };
+
 export interface ConnectorContext {
   // The only I/O a connector may do; it must not call the global fetch.
   fetchText(url: string): Promise<string>;
