@@ -28,6 +28,13 @@ async function readJson(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<{ json: unknown } | undefined> {
+  // A cross-site page can send text/plain without a preflight (CSRF), but not
+  // application/json.
+  const type = req.headers['content-type']?.split(';')[0]?.trim();
+  if (type?.toLowerCase() !== 'application/json') {
+    send(res, 415, { error: 'unsupported_media_type' });
+    return;
+  }
   const chunks: Buffer[] = [];
   let size = 0;
   // Keep draining past the limit so the client still receives the response.

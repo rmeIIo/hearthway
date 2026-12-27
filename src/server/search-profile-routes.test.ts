@@ -34,9 +34,15 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const call = async (method: string, path = '', body?: unknown) => {
+const call = async (
+  method: string,
+  path = '',
+  body?: unknown,
+  type = 'application/json',
+) => {
   const res = await fetch(url + path, {
     method,
+    headers: { 'content-type': type },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
@@ -88,6 +94,21 @@ test.each([
     expect(listSearchProfiles(db)).toEqual(before);
   },
 );
+
+test.each([
+  ['POST', ''],
+  ['PATCH', '/1'],
+])('refuses a text/plain %s%s without writing', async (method, path) => {
+  await call('POST', '', { keyword: 'backend' });
+  const before = listSearchProfiles(db);
+
+  const body = { keyword: 'csrf' };
+  expect(await call(method, path, body, 'text/plain')).toEqual({
+    status: 415,
+    body: { error: 'unsupported_media_type' },
+  });
+  expect(listSearchProfiles(db)).toEqual(before);
+});
 
 test('a foreign Host is refused (DNS rebinding)', async () => {
   // fetch does not let the Host header be set.
