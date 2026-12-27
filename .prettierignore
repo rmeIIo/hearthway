@@ -7,3 +7,4 @@ package-lock.json
 web/.vite
 .harn
 harn.toml
+test/fixtures/connectors/**/*.html

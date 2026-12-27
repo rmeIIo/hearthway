@@ -5,9 +5,11 @@ import type { SearchProfile } from '../search-profiles/store.js';
 import { runConnectorContract } from './contract.js';
 import {
   JobCandidateSchema,
+  RateLimitError,
   SourcePolicySchema,
   type Connector,
   type JobCandidate,
+  type ReplayResponse,
 } from './types.js';
 
 const fixture = (name: string) =>
@@ -41,8 +43,10 @@ const job: JobCandidate = {
   description: null,
 };
 
-const run = (changes: Partial<Connector>, responses = recorded) =>
-  runConnectorContract({ ...connector, ...changes }, search, responses);
+const run = (
+  changes: Partial<Connector>,
+  responses: Record<string, string | ReplayResponse> = recorded,
+) => runConnectorContract({ ...connector, ...changes }, search, responses);
 const returning = (changes: Partial<JobCandidate>) =>
   run({ collect: async () => [{ ...job, ...changes }] });
 
@@ -110,6 +114,43 @@ describe('contract harness', () => {
     await expect(run({}, {})).rejects.toThrow(
       `unrecorded request: ${FAKE_URL}`,
     );
+  });
+
+  test.each([429, 999, 403])(
+    'rejects with RateLimitError on a recorded %i',
+    async (status) => {
+      const error = await run({}, { [FAKE_URL]: { status } }).catch(
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(RateLimitError);
+      expect(error).toMatchObject({ sourceId: 'fake', status });
+    },
+  );
+
+  test('a block is not recorded as a violation', async () => {
+    await expect(
+      run(
+        {
+          collect: async (_search, ctx) => {
+            await ctx.fetchText(FAKE_URL).catch(() => {});
+            return [];
+          },
+        },
+        { [FAKE_URL]: { status: 429 } },
+      ),
+    ).resolves.toEqual([]);
+  });
+
+  test('fails on another recorded non-2xx status', async () => {
+    await expect(run({}, { [FAKE_URL]: { status: 500 } })).rejects.toThrow(
+      'HTTP 500',
+    );
+  });
+
+  test('returns the body of a recorded 200', async () => {
+    await expect(
+      run({}, { [FAKE_URL]: { status: 200, body: '[]' } }),
+    ).resolves.toEqual([]);
   });
 
   test('fails on a call to the global fetch, even if caught', async () => {
