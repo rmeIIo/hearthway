@@ -6,7 +6,7 @@ const GROUPED = /^[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*(?:(?!\1)[.,]\d+)?$/;
 const PLAIN = /^\d+(?:[.,]\d+)?$/;
 const YEAR = /^(19|20)\d{2}$/;
 
-const parseNumber = (token: string) => {
+export const parseNumber = (token: string) => {
   const grouped = GROUPED.exec(token);
   if (grouped) {
     return Number(token.replaceAll(grouped[1]!, '').replace(',', '.'));
@@ -28,7 +28,7 @@ const maskTech = (text: string, name: string) =>
       )
     : text;
 
-const findBullet = (persona: PersonaData, id: string) => {
+export const findBullet = (persona: PersonaData, id: string) => {
   for (const experience of persona.experiences) {
     const bullet = experience.bullets.find((b) => b.id === id);
     if (bullet) return { experience, bullet };

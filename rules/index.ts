@@ -1,12 +1,13 @@
 import type { PersonaData } from '../src/persona/index.js';
 import { facts } from './facts.js';
+import { metrics } from './metrics.js';
 import type { ResumeDraft, Rule } from './types.js';
 
 /** Bump whenever a rule changes: it is stored with each resume (NFR-10). */
 export const RULES_VERSION = '1.0.0';
 
 // One file per rule, one entry here (NFR-19).
-export const RULES: Rule[] = [facts];
+export const RULES: Rule[] = [facts, metrics];
 
 // No options on purpose: a caller cannot skip a rule.
 export function validateDraft(draft: ResumeDraft, persona: PersonaData) {
