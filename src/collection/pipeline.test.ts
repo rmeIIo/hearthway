@@ -55,7 +55,9 @@ const run = (...connectors: Connector[]) =>
     dataDir,
     connectors,
     now: () => new Date((clock += 1000)),
-    sleep: async () => {},
+    sleep: async (ms) => {
+      clock += ms;
+    },
     fetchText: async (url) => {
       if (url !== FAKE_URL) throw new Error(`unexpected ${url}`);
       return response;
@@ -125,6 +127,7 @@ describe('runCollection', () => {
     const connector = inline({ describe: describeJob });
     await run(connector);
     const [first] = rows('job');
+    clock += 60_000;
     await run(connector);
 
     expect(describeJob).toHaveBeenCalledTimes(1);
@@ -165,6 +168,78 @@ describe('runCollection', () => {
     expect(rows('job')).toMatchObject([{ status: 'new', description: null }]);
     expect(summary.sources[0]).toMatchObject({ status: 'ok', approved: 1 });
     expect(summary.sources[0]?.error).toContain('timeout');
+  });
+
+  test('skips a source called within its minimum interval', async () => {
+    profile('inline');
+    const collect = vi.fn(async () => [job]);
+    await run(inline({ collect }));
+    const { summary } = await run(inline({ collect }));
+
+    expect(collect).toHaveBeenCalledTimes(1);
+    expect(summary.sources[0]).toMatchObject({
+      status: 'ok',
+      attempts: 0,
+      skipped: 'min-interval',
+    });
+  });
+
+  test('skips a source over its daily limit until the next day', async () => {
+    profile('inline');
+    const collect = vi.fn(async () => [job]);
+    const connector = inline({
+      collect,
+      policy: { minIntervalSeconds: 0, dailyLimit: 1, attribution: null },
+    });
+    await run(connector);
+    const { summary } = await run(connector);
+
+    expect(collect).toHaveBeenCalledTimes(1);
+    expect(summary.sources[0]).toMatchObject({
+      status: 'ok',
+      skipped: 'daily-limit',
+    });
+
+    clock += 24 * 60 * 60 * 1000;
+    await run(connector);
+    expect(collect).toHaveBeenCalledTimes(2);
+  });
+
+  test('stops a blocked source for the run and keeps the others', async () => {
+    profile('inline', 'fake');
+    profile('inline');
+    const fetch = vi.fn(async (url: string) =>
+      url === FAKE_URL
+        ? new Response(response)
+        : new Response(null, {
+            status: 429,
+            headers: { 'retry-after': '120' },
+          }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    // No injected fetchText: the default one must raise RateLimitError.
+    const blocked = inline({
+      policy: { minIntervalSeconds: 0, dailyLimit: 10, attribution: null },
+      collect: async (_search, ctx) => {
+        await ctx.fetchText('https://jobs.example.com/search');
+        return [];
+      },
+    });
+    const { summary } = await runCollection(db, {
+      trigger: 'test',
+      dataDir,
+      connectors: [blocked, fake],
+      sleep: async () => {},
+    }).finally(() => vi.unstubAllGlobals());
+
+    // One for the blocked source, one for the fake connector.
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(summary.sources).toMatchObject([
+      { source_id: 'inline', status: 'failed', attempts: 1 },
+      { source_id: 'fake', status: 'ok', new: 2 },
+      { source_id: 'inline', status: 'failed', attempts: 0 },
+    ]);
+    expect(summary.sources[0]?.error).toContain('blocked');
   });
 
   test('writes a run with no sources without active profiles', async () => {

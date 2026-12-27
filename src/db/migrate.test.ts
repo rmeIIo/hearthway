@@ -56,6 +56,7 @@ test('a fresh directory reaches the latest version with all tables', () => {
     'run',
     'search_profile',
     'source',
+    'source_call',
     'stage_event',
     'validation_result',
   ]);
