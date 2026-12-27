@@ -8,6 +8,7 @@ import { openDatabase } from '../db/open.js';
 import {
   canonicalUrl,
   dedupHash,
+  findJobId,
   upsertJob,
   type JobCandidate,
 } from './dedup.js';
@@ -129,6 +130,47 @@ describe('upsertJob', () => {
         last_seen: early,
       },
     ]);
+  });
+
+  test('inserts with status new by default', () => {
+    upsertJob(db, job, early);
+
+    expect(rows()).toMatchObject([{ status: 'new' }]);
+  });
+
+  test('stores the optional fields on insert only', () => {
+    db.exec(
+      `INSERT INTO run (id) VALUES (3);
+      INSERT INTO search_profile (id, remote, enabled) VALUES (5, 1, 1)`,
+    );
+    const fields = {
+      runId: 3,
+      searchProfileId: 5,
+      description: 'Build things',
+      lang: 'en',
+    };
+    upsertJob(db, job, early, fields);
+    upsertJob(db, job, later, { description: 'Other', lang: 'pt' });
+
+    expect(rows()).toMatchObject([
+      {
+        run_id: 3,
+        search_profile_id: 5,
+        description: 'Build things',
+        lang: 'en',
+      },
+    ]);
+  });
+
+  test('findJobId looks up by canonical URL, then by hash', () => {
+    expect(findJobId(db, job)).toBeNull();
+    const { id } = upsertJob(db, job, early);
+
+    expect(findJobId(db, { ...job, title: 'Other' })).toBe(id);
+    expect(findJobId(db, { ...job, url: `${base}0` })).toBe(id);
+    expect(
+      findJobId(db, { ...job, url: `${base}0`, title: 'Other' }),
+    ).toBeNull();
   });
 
   test.each<[string, Partial<JobCandidate>]>([
