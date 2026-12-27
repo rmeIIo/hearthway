@@ -96,7 +96,7 @@ const toBundle = (draft: Draft, experiences: PersonaData['experiences']) => ({
     identity: { name: draft.name, headline: draft.headline },
     // All four keys, even empty: a sensitive path must exist in the file.
     contact: draft.contact,
-    links: draft.links,
+    links: draft.links.filter((l) => l.label.trim() && l.url.trim()),
     languages: draft.languages,
     target: { role: draft.role, level: draft.targetLevel },
     sensitive_fields: draft.sensitive,

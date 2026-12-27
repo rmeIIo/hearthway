@@ -197,3 +197,19 @@ test('adding and removing a link row keeps the others', async () => {
   expect(input(`${t('persona.link.label')} 1`).value).toBe('Code');
   expect(input(`${t('persona.link.label')} 2`).value).toBe('');
 });
+
+test('does not send link rows missing a label or url', async () => {
+  const fetch = stub(loaded(), loaded());
+  await open();
+  const add = screen.getByRole('button', { name: t('persona.link.add') });
+  await userEvent.click(add);
+  await userEvent.click(add);
+  await userEvent.click(add);
+  await userEvent.type(input(`${t('persona.link.label')} 4`), 'Only label');
+  await userEvent.type(input(`${t('persona.link.url')} 5`), 'https://only.url');
+
+  await save();
+
+  await screen.findByText(t('persona.saved'));
+  expect(sent(fetch).body.persona.links).toEqual(data.persona.links);
+});
