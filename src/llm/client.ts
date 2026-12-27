@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { z } from 'zod';
 import type { Config } from '../server/config.js';
 import type { Logger } from '../server/logger.js';
+import { disclosureOf, hasConsent } from './privacy.js';
 
 const TIMEOUT_MS = 120_000;
 
@@ -33,6 +34,34 @@ export class LlmHttpError extends Error {
   constructor(readonly status: number) {
     super(`LLM provider returned HTTP ${status}`);
     this.name = 'LlmHttpError';
+  }
+}
+
+/**
+ * Carries exactly what would be sent, so the UI can show it. The message stays
+ * free of prompts: errors get logged.
+ */
+export class LlmConsentError extends Error {
+  readonly provider: string;
+  readonly model: string;
+  readonly purpose: string;
+  readonly system: string;
+  readonly user: string;
+
+  constructor(details: {
+    provider: string;
+    model: string;
+    purpose: string;
+    system: string;
+    user: string;
+  }) {
+    super('The privacy notice must be accepted before calling the LLM');
+    this.name = 'LlmConsentError';
+    this.provider = details.provider;
+    this.model = details.model;
+    this.purpose = details.purpose;
+    this.system = details.system;
+    this.user = details.user;
   }
 }
 
@@ -90,6 +119,11 @@ export function createLlmClient({
 
   return {
     async complete({ purpose, system, user, schema }) {
+      // First: without consent nothing is sent, recorded or counted.
+      if (!hasConsent(db, config)) {
+        const { provider } = disclosureOf(config);
+        throw new LlmConsentError({ provider, model, purpose, system, user });
+      }
       const at = now().toISOString();
       const day = at.slice(0, 10);
       const { n } = db

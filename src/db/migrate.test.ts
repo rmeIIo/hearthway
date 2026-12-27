@@ -51,6 +51,7 @@ test('a fresh directory reaches the latest version with all tables', () => {
     'job_match',
     'llm_call',
     'persona_version',
+    'privacy_consent',
     'resume',
     'run',
     'search_profile',

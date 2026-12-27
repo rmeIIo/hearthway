@@ -128,4 +128,15 @@ export const migrations: Migration[] = [
       CREATE INDEX llm_call_day ON llm_call(day);
     `,
   },
+  {
+    version: 3,
+    name: 'privacy_consent',
+    sql: `
+      CREATE TABLE privacy_consent (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        disclosure_hash TEXT NOT NULL,
+        accepted_at TEXT NOT NULL
+      );
+    `,
+  },
 ];
