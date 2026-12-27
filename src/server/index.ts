@@ -10,6 +10,7 @@ import { llmStatus } from '../llm/client.js';
 import { disclosureOf, hasConsent, recordConsent } from '../llm/privacy.js';
 import { ConfigError, isLoopback, loadConfig, type Config } from './config.js';
 import { handleFunnel } from './funnel-routes.js';
+import { handleJobs } from './job-list-routes.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { handleManualJobs } from './manual-job-routes.js';
 import { createPersonaApi } from './persona-api.js';
@@ -35,6 +36,7 @@ export function createServer({
   webRoot = defaultWebRoot,
   llmConfig = { baseUrl: '', apiKey: '', model: '', dailyCallLimit: 0 },
   llm = llmStatus(llmConfig),
+  matchThreshold = 70,
 }: {
   logger?: Logger;
   db?: DatabaseSync;
@@ -44,6 +46,7 @@ export function createServer({
   webRoot?: string;
   llmConfig?: Config['llm'];
   llm?: ReturnType<typeof llmStatus>;
+  matchThreshold?: number;
 } = {}): http.Server {
   const personaApi = createPersonaApi({ dataDir, logger });
   const serve = serveStatic(webRoot);
@@ -73,6 +76,7 @@ export function createServer({
       : undefined;
     const funnelDb = path?.startsWith('/api/funnel') ? db : undefined;
     const manualDb = path?.startsWith('/api/jobs/manual') ? db : undefined;
+    const jobsDb = path === '/api/jobs' ? db : undefined;
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.
     const privacy = path === '/api/llm/privacy';
@@ -83,7 +87,8 @@ export function createServer({
         privacy ||
         profilesDb ||
         funnelDb ||
-        manualDb) &&
+        manualDb ||
+        jobsDb) &&
       checkHost &&
       !allowed(hostname(req))
     ) {
@@ -150,6 +155,16 @@ export function createServer({
     if (funnelDb) {
       try {
         if (await handleFunnel(funnelDb, req, res)) return;
+      } catch (error) {
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+        return;
+      }
+    }
+    if (jobsDb) {
+      try {
+        if (handleJobs(jobsDb, matchThreshold, req, res)) return;
       } catch (error) {
         logger?.error('http.request_failed', { error: String(error) });
         if (!res.headersSent) res.writeHead(500);
@@ -234,6 +249,7 @@ export async function start(
     allowedHosts,
     llmConfig: config.llm,
     llm,
+    matchThreshold: config.matchThreshold,
   });
   try {
     server.listen(port, host);
