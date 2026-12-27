@@ -1,0 +1,23 @@
+[
+  {
+    "position": "Backend Developer",
+    "employer": "Acme",
+    "city": "Remote",
+    "link": "https://jobs.example.com/1",
+    "body": "Build APIs in TypeScript."
+  },
+  {
+    "position": "Platform Engineer",
+    "employer": "Globex",
+    "city": null,
+    "link": "https://jobs.example.com/2",
+    "body": null
+  },
+  {
+    "position": "Platform Engineer (repost)",
+    "employer": "Globex",
+    "city": "Curitiba",
+    "link": "https://jobs.example.com/2",
+    "body": "Run the platform."
+  }
+]
