@@ -1,3 +1,5 @@
+import type { DatabaseSync } from 'node:sqlite';
+
 export const STAGES = [
   'new',
   'triaged',
@@ -55,5 +57,42 @@ export class InvalidTransitionError extends Error {
   ) {
     super(`${actor} cannot move a job from ${from} to ${to}`);
     this.name = 'InvalidTransitionError';
+  }
+}
+
+export function transition(
+  db: DatabaseSync,
+  jobId: number,
+  to: Stage,
+  {
+    actor,
+    note,
+    now = () => new Date(),
+  }: { actor: Actor; note?: string; now?: () => Date },
+): { from: Stage; to: Stage; at: string } {
+  db.exec('BEGIN');
+  try {
+    const job = db.prepare('SELECT status FROM job WHERE id = ?').get(jobId);
+    if (!job) throw new Error(`job ${jobId} not found`);
+    const from = job.status as Stage;
+    if (!canTransition(from, to, actor)) {
+      throw new InvalidTransitionError(from, to, actor);
+    }
+    const at = now().toISOString();
+    db.prepare('UPDATE job SET status = ? WHERE id = ?').run(to, jobId);
+    db.prepare(
+      `INSERT INTO stage_event (job_id, from_stage, to_stage, note, at)
+        VALUES (?, ?, ?, ?, ?)`,
+    ).run(jobId, from, to, note ?? null, at);
+    db.exec('COMMIT');
+    return { from, to, at };
+  } catch (error) {
+    // SQLite may already have rolled back on its own.
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // keep the original error
+    }
+    throw error;
   }
 }
