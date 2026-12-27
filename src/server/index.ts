@@ -15,8 +15,8 @@ import { createPersonaApi } from './persona-api.js';
 import { handleSearchProfiles } from './search-profile-routes.js';
 import { serveStatic } from './static.js';
 
-// Built layout: dist/server/index.js, frontend in dist/web.
-const defaultWebRoot = fileURLToPath(new URL('../web', import.meta.url));
+// Built layout: dist/src/server/index.js, frontend in dist/web.
+const defaultWebRoot = fileURLToPath(new URL('../../web', import.meta.url));
 
 /** Host header without port and IPv6 brackets, or '' when unreadable. */
 function hostname(req: http.IncomingMessage): string {

@@ -53,6 +53,7 @@ const BulletSchema = z.strictObject({
   }),
   origin: z.enum(['user', 'ai']),
   confirmed: z.boolean(),
+  approximate: z.boolean().optional(),
 });
 
 export const ExperienceSchema = z.strictObject({
