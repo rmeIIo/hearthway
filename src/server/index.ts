@@ -5,10 +5,25 @@ import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
 import { ConfigError, isLoopback, loadConfig } from './config.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
+import { createPersonaApi } from './persona-api.js';
+
+/** Host header without port and IPv6 brackets, or '' when unreadable. */
+function hostname(req: http.IncomingMessage): string {
+  const url = `http://${req.headers.host ?? ''}`;
+  if (!URL.canParse(url)) return '';
+  return new URL(url).hostname.replace(/^\[|\]$/g, '');
+}
 
 export function createServer({
   logger,
-}: { logger?: Logger } = {}): http.Server {
+  dataDir = 'data',
+  behindAuthProxy = false,
+}: {
+  logger?: Logger;
+  dataDir?: string;
+  behindAuthProxy?: boolean;
+} = {}): http.Server {
+  const personaApi = createPersonaApi({ dataDir, logger });
   return http.createServer((req, res) => {
     const startedAt = performance.now();
     res.on('close', () => {
@@ -23,6 +38,17 @@ export function createServer({
     if (req.method === 'GET' && req.url === '/health') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ status: 'ok' }));
+      return;
+    }
+    if (req.url?.split('?')[0] === '/api/persona') {
+      // Without a proxy, a foreign Host means DNS rebinding: a web page
+      // reaching this loopback server under its own domain name.
+      if (!behindAuthProxy && !isLoopback(hostname(req))) {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
+      void personaApi(req, res);
       return;
     }
     res.writeHead(404);
@@ -57,7 +83,8 @@ export async function start(
     process.exitCode = 1;
     return;
   }
-  const server = createServer({ logger });
+  const { dataDir, behindAuthProxy } = config;
+  const server = createServer({ logger, dataDir, behindAuthProxy });
   try {
     server.listen(port, host);
     await once(server, 'listening');
