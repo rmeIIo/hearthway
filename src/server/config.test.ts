@@ -25,8 +25,21 @@ describe('loadConfig', () => {
       personaAiAssistEnabled: true,
       sources: { linkedin: false },
       notify: { webhookUrl: '', ntfyUrl: '' },
+      collectionSchedule: '0 8,13,18 * * 1-5; 0 12 * * 0,6',
       secrets: [],
     });
+  });
+
+  it('reads the collection schedule', () => {
+    expect(
+      loadConfig({ COLLECTION_SCHEDULE: '*/5 * * * *' }).collectionSchedule,
+    ).toBe('*/5 * * * *');
+  });
+
+  it('rejects an invalid schedule without quoting it', () => {
+    expect(() => loadConfig({ COLLECTION_SCHEDULE: '99 * * * *' })).toThrow(
+      new ConfigError('COLLECTION_SCHEDULE is not a valid cron expression'),
+    );
   });
 
   it('reads the data directory, defaulting to data when empty or unset', () => {
