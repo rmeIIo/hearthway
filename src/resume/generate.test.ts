@@ -155,6 +155,38 @@ test('writes nothing without consent or a provider', async () => {
   expect(resumes()).toEqual([]);
 });
 
+test('stores only the first 8 ids and names the ones cut', async () => {
+  const ids = Array.from({ length: 10 }, (_, i) => `extra-${i}`);
+  const file = join(dataDir, 'persona', 'experiences', 'acme.md');
+  const extra = ids
+    .map(
+      (id) => `  - id: ${id}
+    tags: []
+    text:
+      en: Shipped 1 release.
+    metric: 1
+    origin: user
+    confirmed: true
+`,
+    )
+    .join('');
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace('bullets:\n', `bullets:\n${extra}`),
+  );
+  // Reversed, so the stored order can only come from the LLM.
+  bulletIds = [...ids].reverse();
+
+  expect(await generate(insertJob())).toMatchObject({
+    status: 'generated',
+    warnings: ['Selected bullets left out by the limit of 8: extra-1, extra-0'],
+  });
+  const content = JSON.parse(String(resumes()[0]?.content_json));
+  expect(content.bullets.map((b: { bulletId: string }) => b.bulletId)).toEqual(
+    bulletIds.slice(0, 8),
+  );
+});
+
 test('writes nothing when no id is usable', async () => {
   bulletIds = ['nope'];
 
