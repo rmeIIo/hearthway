@@ -61,7 +61,11 @@ export function handleRuns(
       }
       totals.set(id, total);
     }
-    return { ...run, error, sources };
+    // Only this process collects, so an unfinished run older than it is dead.
+    const interrupted =
+      run.finished_at === null &&
+      Date.parse(run.started_at ?? '') < performance.timeOrigin;
+    return { ...run, ...(interrupted && { interrupted }), error, sources };
   });
   const bySource = [...totals.values()].sort((a, b) =>
     a.source_id.localeCompare(b.source_id),

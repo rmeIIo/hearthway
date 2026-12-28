@@ -516,6 +516,11 @@ fieldset > button {
   color: var(--color-link);
 }
 
+/* Source errors are long and may have no spaces. */
+.run-error {
+  overflow-wrap: anywhere;
+}
+
 /* Privacy dialog */
 
 .privacy-notice {

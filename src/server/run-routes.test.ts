@@ -116,6 +116,16 @@ test('passes the run error through and tolerates an unfinished run', async () =>
   expect(runs[1]).toMatchObject({ error: 'persona: invalid' });
 });
 
+test('tells an interrupted run from a running one', async () => {
+  insertRun(null);
+  db.prepare(`INSERT INTO run ("trigger", started_at) VALUES ('cron', ?)`).run(
+    new Date().toISOString(),
+  );
+  const { runs } = (await list()).body;
+  expect(runs[0]).not.toHaveProperty('interrupted');
+  expect(runs[1]).toMatchObject({ interrupted: true });
+});
+
 test('returns the 50 newest runs by default, up to the limit asked', async () => {
   const ids = Array.from({ length: 51 }, () => insertRun()).reverse();
   const listed = async (query = '') =>
