@@ -4,9 +4,9 @@ import { JobListPage } from '../jobs/JobListPage';
 import { ManualJobPage } from '../jobs/ManualJobPage';
 import { Layout } from './Layout';
 import { NotFound } from './NotFound';
-import { PlaceholderPage } from './PlaceholderPage';
 import { PersonaPage } from '../persona/PersonaPage';
 import { ProfilesPage } from '../profiles/ProfilesPage';
+import { RunsPage } from '../runs/RunsPage';
 
 export function AppRoutes() {
   return (
@@ -17,10 +17,7 @@ export function AppRoutes() {
         <Route path="jobs/new" element={<ManualJobPage />} />
         <Route path="persona" element={<PersonaPage />} />
         <Route path="funnel" element={<FunnelPage />} />
-        <Route
-          path="runs"
-          element={<PlaceholderPage title="page.runs.title" />}
-        />
+        <Route path="runs" element={<RunsPage />} />
         <Route path="profiles" element={<ProfilesPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
