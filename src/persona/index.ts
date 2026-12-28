@@ -1,3 +1,4 @@
+export { personaForPrompt, type PromptPersona } from './context.js';
 export { savePersona } from './save.js';
 export {
   checkPersona,
