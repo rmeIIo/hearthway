@@ -3,7 +3,13 @@ import { loadPersona, type PersonaData } from '../src/persona/index.js';
 import { RULES, RULES_VERSION, validateDraft } from './index.js';
 import type { ResumeDraft } from './types.js';
 
-const draft: ResumeDraft = { language: 'en', bullets: [] };
+const draft: ResumeDraft = {
+  language: 'en',
+  job: '',
+  sections: [],
+  links: [],
+  bullets: [],
+};
 // Neither the empty draft nor the stub rule needs more than this.
 const persona = { persona: { sensitive_fields: [] } } as unknown as PersonaData;
 const registered = RULES.length;
@@ -42,6 +48,9 @@ test('each rule, failing alone, makes ok false', async () => {
     const result = validateDraft(
       {
         language: 'en',
+        job: '',
+        sections: [],
+        links: [],
         bullets: [{ bulletId: 'acme-api', lang: 'en', text, claims: [] }],
       },
       data,

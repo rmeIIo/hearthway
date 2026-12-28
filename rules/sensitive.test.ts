@@ -21,6 +21,9 @@ const messages = (
     .check(
       {
         language: 'en',
+        job: '',
+        sections: [],
+        links: [],
         bullets: [{ bulletId: 'acme-api', lang: 'en', text, claims: [] }],
       },
       data,
