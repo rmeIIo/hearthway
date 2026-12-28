@@ -35,6 +35,8 @@ export interface MatchDeps {
   now?: () => Date;
 }
 
+export type MatchSettings = Pick<MatchDeps, 'llm' | 'model' | 'gapCeiling'>;
+
 /**
  * Scores a new, pre-filtered job against the persona and moves it to triaged.
  * Errors from `describe` and from the LLM (except missing consent) reach the

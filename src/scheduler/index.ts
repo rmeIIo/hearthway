@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { runCollection } from '../collection/pipeline.js';
 import type { Connector } from '../connectors/types.js';
+import type { MatchSettings } from '../match/engine.js';
 import type { Logger } from '../server/logger.js';
 import { scheduleMatches, type CronSchedule } from './cron.js';
 
@@ -14,6 +15,7 @@ export function startScheduler({
   logger,
   now = () => new Date(),
   tickMs = 30_000,
+  match,
 }: {
   db: DatabaseSync;
   dataDir: string;
@@ -23,6 +25,7 @@ export function startScheduler({
   logger: Logger;
   now?: () => Date;
   tickMs?: number;
+  match?: MatchSettings;
 }): { stop(): void } {
   const enabled = (id: string) => sources[id] === true;
   const sync = db.prepare(
@@ -55,6 +58,7 @@ export function startScheduler({
         dataDir,
         connectors: active,
         now,
+        match,
       });
       logger.info('collection.finished', {
         error: summary.error,

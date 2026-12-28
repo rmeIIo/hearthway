@@ -22,12 +22,19 @@ describe('loadConfig', () => {
       dataDir: 'data',
       llm: { baseUrl: '', apiKey: '', model: '', dailyCallLimit: 200 },
       matchThreshold: 70,
+      matchGapCeiling: 70,
       personaAiAssistEnabled: true,
       sources: { linkedin: false },
       notify: { webhookUrl: '', ntfyUrl: '' },
       collectionSchedule: '0 8,13,18 * * 1-5; 0 12 * * 0,6',
       secrets: [],
     });
+  });
+
+  it('reads the required gap ceiling', () => {
+    expect(
+      loadConfig({ MATCH_REQUIRED_GAP_CEILING: '50' }).matchGapCeiling,
+    ).toBe(50);
   });
 
   it('reads the collection schedule', () => {
@@ -94,6 +101,8 @@ describe('loadConfig', () => {
     ['LLM_DAILY_CALL_LIMIT', '1.5'],
     ['MATCH_THRESHOLD', '101'],
     ['MATCH_THRESHOLD', '-1'],
+    ['MATCH_REQUIRED_GAP_CEILING', '101'],
+    ['MATCH_REQUIRED_GAP_CEILING', '-1'],
     ['LLM_BASE_URL', 'localhost:11434'],
     ['NOTIFY_WEBHOOK_URL', 'http://'],
     ['NOTIFY_NTFY_URL', 'not-a-url'],

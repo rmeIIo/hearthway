@@ -7,8 +7,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { linkedinConnector } from '../connectors/linkedin/index.js';
 import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
-import { llmStatus } from '../llm/client.js';
+import { createLlmClient, llmStatus } from '../llm/client.js';
 import { disclosureOf, hasConsent, recordConsent } from '../llm/privacy.js';
+import type { MatchSettings } from '../match/engine.js';
 import { parseSchedule } from '../scheduler/cron.js';
 import { startScheduler } from '../scheduler/index.js';
 import { ConfigError, isLoopback, loadConfig, type Config } from './config.js';
@@ -41,6 +42,7 @@ export function createServer({
   llmConfig = { baseUrl: '', apiKey: '', model: '', dailyCallLimit: 0 },
   llm = llmStatus(llmConfig),
   matchThreshold = 70,
+  match,
 }: {
   logger?: Logger;
   db?: DatabaseSync;
@@ -51,6 +53,7 @@ export function createServer({
   llmConfig?: Config['llm'];
   llm?: ReturnType<typeof llmStatus>;
   matchThreshold?: number;
+  match?: MatchSettings;
 } = {}): http.Server {
   const personaApi = createPersonaApi({ dataDir, logger });
   const serve = serveStatic(webRoot);
@@ -190,7 +193,15 @@ export function createServer({
     }
     if (manualDb) {
       try {
-        if (await handleManualJobs(manualDb, dataDir, req, res)) return;
+        const handled = await handleManualJobs(
+          manualDb,
+          dataDir,
+          req,
+          res,
+          undefined,
+          match,
+        );
+        if (handled) return;
       } catch (error) {
         logger?.error('http.request_failed', { error: String(error) });
         if (!res.headersSent) res.writeHead(500);
@@ -257,6 +268,16 @@ export async function start(
   if (!llm.configured) {
     logger.warn('llm.not_configured', { hint: llm.hint });
   }
+  const match: MatchSettings = {
+    llm: createLlmClient({
+      config: config.llm,
+      secrets: config.secrets,
+      db,
+      logger,
+    }),
+    model: config.llm.model,
+    gapCeiling: config.matchGapCeiling,
+  };
   const server = createServer({
     logger,
     db,
@@ -266,6 +287,7 @@ export async function start(
     llmConfig: config.llm,
     llm,
     matchThreshold: config.matchThreshold,
+    match,
   });
   try {
     server.listen(port, host);
@@ -289,6 +311,7 @@ export async function start(
     sources: config.sources,
     schedules: parseSchedule(config.collectionSchedule),
     logger,
+    match,
   });
   server.on('close', () => scheduler.stop());
   return server;

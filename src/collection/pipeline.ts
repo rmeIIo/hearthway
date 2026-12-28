@@ -7,8 +7,10 @@ import {
   RateLimitError,
   type Connector,
   type ConnectorContext,
+  type JobCandidate,
 } from '../connectors/types.js';
 import { findJobId, upsertJob } from '../jobs/dedup.js';
+import { matchJob, type MatchSettings } from '../match/engine.js';
 import { loadPersona } from '../persona/load.js';
 import type { Preferences } from '../persona/schema.js';
 import { prefilter, recordDiscard } from '../prefilter/prefilter.js';
@@ -38,6 +40,7 @@ export interface SourceSummary {
   duplicates: number;
   discarded: number;
   approved: number;
+  matched?: number;
   skipped?: SkipReason;
   error?: string;
 }
@@ -54,6 +57,8 @@ interface Options {
   now?: () => Date;
   sleep?: (ms: number) => Promise<unknown>;
   fetchText?: ConnectorContext['fetchText'];
+  // Without it the approved jobs are not scored.
+  match?: MatchSettings;
 }
 
 const message = (error: unknown) =>
@@ -73,6 +78,7 @@ export async function runCollection(
     now = () => new Date(),
     sleep = (ms) => setTimeout(ms),
     fetchText,
+    match,
   }: Options,
 ): Promise<{ runId: number; summary: RunSummary }> {
   const runId = Number(
@@ -85,6 +91,15 @@ export async function runCollection(
   const blocked = new Map<string, RateLimitError>();
   const retryable = (error: unknown) =>
     !(error instanceof RateLimitError) && !(error instanceof SourceLimitError);
+
+  // Approved jobs of this run, scored once every source was collected.
+  const approved: {
+    id: number;
+    found: JobCandidate;
+    connector: Connector;
+    ctx: ConnectorContext;
+    entry: SourceSummary;
+  }[] = [];
 
   // Enforces the source policy, then records the call about to be made.
   // Only `collect` counts; `describe` calls are not limited.
@@ -221,6 +236,36 @@ export async function runCollection(
         entry.discarded++;
       } else {
         entry.approved++;
+        approved.push({ id, found, connector, ctx, entry });
+      }
+    }
+  }
+
+  async function matchApproved(settings: MatchSettings) {
+    for (const { id, found, connector, ctx, entry } of approved) {
+      const describe = async () => {
+        if (!connector.describe || blocked.has(connector.id)) return null;
+        try {
+          return await connector.describe(found, ctx);
+        } catch (error) {
+          if (error instanceof RateLimitError) {
+            blocked.set(connector.id, error);
+          }
+          throw error;
+        }
+      };
+      try {
+        const outcome = await matchJob(db, id, {
+          ...settings,
+          dataDir,
+          describe,
+          now,
+        });
+        if (outcome.status !== 'skipped') {
+          entry.matched = (entry.matched ?? 0) + 1;
+        }
+      } catch (error) {
+        addError(entry, `match ${found.apply_url}: ${message(error)}`);
       }
     }
   }
@@ -257,6 +302,7 @@ export async function runCollection(
         }
       }
     }
+    if (match) await matchApproved(match);
   } catch (error) {
     summary.error = message(error);
   } finally {
