@@ -133,7 +133,7 @@ consent must be in place first.
 
 1. **Persona.** Open <http://localhost:3000/persona>. Fill in the form, or click
    **Start from the example** (a fictional person), adapt it and click
-   **Save persona**.
+   **Save persona**. The [persona guide](persona-guide.md) explains every field.
 
 2. **Privacy consent** (needed only for scoring). Nothing is sent to the LLM
    provider until you accept. Each scoring request sends your persona, without

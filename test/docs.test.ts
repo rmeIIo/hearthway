@@ -2,7 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 
-const REQUIRED = ['README.md', 'docs/install.md'];
+const REQUIRED = [
+  'README.md',
+  'docs/install.md',
+  'docs/persona-guide.md',
+  'docs/connector-guide.md',
+];
 
 const root = new URL('../', import.meta.url);
 

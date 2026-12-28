@@ -44,6 +44,9 @@ scored job, follow the [install guide](docs/install.md).
 
 - [Install guide](docs/install.md): Docker Compose or Node, configuration,
   backup and upgrades.
+- [Persona guide](docs/persona-guide.md): the persona files, every field and what
+  is sent to the LLM.
+- [Connector guide](docs/connector-guide.md): add a job source.
 - [Traefik and Tinyauth recipe](docs/recipes/tinyauth.md): put a login in front
   of Hearthway to reach it over the internet.
 - [Umbrel package](umbrel/hearthway/README.md): notes for testing the package in
