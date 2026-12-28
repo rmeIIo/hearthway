@@ -153,4 +153,9 @@ export const migrations: Migration[] = [
       CREATE INDEX source_call_source_day ON source_call(source_id, day);
     `,
   },
+  {
+    version: 5,
+    name: 'resume_prompt_version',
+    sql: 'ALTER TABLE resume ADD COLUMN prompt_version TEXT;',
+  },
 ];
