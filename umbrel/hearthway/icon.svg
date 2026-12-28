@@ -1,0 +1,6 @@
+<!-- TODO: placeholder icon, needs review. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect width="256" height="256" fill="#1f3a34"/>
+  <path d="M48 124 128 56l80 68v84H48z" fill="#f4ede1"/>
+  <path d="M108 208v-44a20 20 0 0 1 40 0v44z" fill="#d9772b"/>
+</svg>
