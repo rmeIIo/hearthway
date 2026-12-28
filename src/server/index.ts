@@ -14,7 +14,7 @@ import { parseSchedule } from '../scheduler/cron.js';
 import { startScheduler } from '../scheduler/index.js';
 import { ConfigError, isLoopback, loadConfig, type Config } from './config.js';
 import { handleFunnel } from './funnel-routes.js';
-import { handleJobs } from './job-list-routes.js';
+import { handleJobs, JOB_PATH } from './job-list-routes.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { handleManualJobs } from './manual-job-routes.js';
 import { createPersonaApi } from './persona-api.js';
@@ -83,7 +83,8 @@ export function createServer({
       : undefined;
     const funnelDb = path?.startsWith('/api/funnel') ? db : undefined;
     const manualDb = path?.startsWith('/api/jobs/manual') ? db : undefined;
-    const jobsDb = path === '/api/jobs' ? db : undefined;
+    const jobsDb =
+      path === '/api/jobs' || JOB_PATH.test(path ?? '') ? db : undefined;
     const runsDb = path === '/api/runs' ? db : undefined;
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.

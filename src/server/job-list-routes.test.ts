@@ -138,6 +138,72 @@ test.each(['stage', 'source'])('refuses an unknown %s', async (field) => {
   expect(body).toMatchObject({ error: 'validation', fields: [{ field }] });
 });
 
+test('returns one job with its latest match that is not stale', async () => {
+  const id = insertJob();
+  db.prepare(
+    `UPDATE job SET description = 'Build.', apply_url = 'https://x.test/1'
+      WHERE id = ?`,
+  ).run(id);
+  const insert = db.prepare(
+    `INSERT INTO job_match (job_id, score, breakdown_json, gaps_json, model,
+      created_at, stale) VALUES (?, ?, ?, ?, 'm1', '2026-01-02', ?)`,
+  );
+  const gaps = [{ requirement: 'Go', kind: 'required', reason: 'none' }];
+  insert.run(id, 30, '{"capped":false}', '[]', 0);
+  insert.run(id, 70, '{"capped":true}', JSON.stringify(gaps), 0);
+  insert.run(id, 99, '{}', '[]', 1);
+  const { status, body } = await list(`/${id}`);
+  expect(status).toBe(200);
+  expect(body).toEqual({
+    threshold: 80,
+    job: {
+      id,
+      title: 'Dev',
+      company: 'Acme',
+      location: 'Remote',
+      stage: 'new',
+      source_id: 'linkedin',
+      description: 'Build.',
+      apply_url: 'https://x.test/1',
+      discard_reason: null,
+      first_seen: '2026-01-01T00:00:00.000Z',
+    },
+    match: {
+      score: 70,
+      breakdown: { capped: true },
+      gaps,
+      model: 'm1',
+      created_at: '2026-01-02',
+    },
+  });
+});
+
+test('returns a null match when there is none or only a stale one', async () => {
+  const unscored = insertJob();
+  const stale = insertJob();
+  insertMatch(stale, 70, 1);
+  for (const id of [unscored, stale]) {
+    expect((await list(`/${id}`)).body.match).toBeNull();
+  }
+});
+
+test.each(['999', 'abc', '0', '-1', '1.5'])(
+  'answers 404 for %s',
+  async (id) => {
+    insertJob();
+    expect(await list(`/${id}`)).toEqual({
+      status: 404,
+      body: { error: 'not_found' },
+    });
+  },
+);
+
+test('does not handle a POST to the detail path', async () => {
+  const res = await fetch(`${url}/${insertJob()}`, { method: 'POST' });
+  expect(res.status).toBe(404);
+  expect(await res.text()).toBe('');
+});
+
 test('answers for 1,000 jobs in under 2 s', async () => {
   db.exec('BEGIN');
   for (let i = 0; i < 1000; i++) insertMatch(insertJob(), i % 101);
