@@ -20,6 +20,9 @@ const messages = (
     .check(
       {
         language: 'en',
+        job: '',
+        sections: [],
+        links: [],
         bullets: [{ bulletId: bullet.id, lang: 'en', text, claims: [] }],
       },
       data,

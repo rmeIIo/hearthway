@@ -14,6 +14,9 @@ export interface DraftBullet {
 
 export interface ResumeDraft {
   language: 'pt' | 'en';
+  job: string;
+  sections: string[];
+  links: { label: string; url: string }[];
   bullets: DraftBullet[];
 }
 

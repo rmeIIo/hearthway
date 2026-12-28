@@ -11,7 +11,13 @@ beforeAll(async () => {
 
 const check = (text: string, claims: Claim[] = [], bulletId = 'acme-api') =>
   facts.check(
-    { language: 'en', bullets: [{ bulletId, lang: 'en', text, claims }] },
+    {
+      language: 'en',
+      job: '',
+      sections: [],
+      links: [],
+      bullets: [{ bulletId, lang: 'en', text, claims }],
+    },
     persona,
   );
 const messages = (...args: Parameters<typeof check>) =>
@@ -74,6 +80,9 @@ test('thousands separators and a decimal comma are understood', () => {
     for (const text of texts) {
       const draft = {
         language: 'pt' as const,
+        job: '',
+        sections: [],
+        links: [],
         bullets: [
           { bulletId: bullet.id, lang: 'pt' as const, text, claims: [] },
         ],
@@ -95,6 +104,9 @@ test('digits of a claimed skill name are not numbers', () => {
   data.skills.skills.push({ name: 'S3', level: 3, evidence: [] });
   const draft = {
     language: 'en' as const,
+    job: '',
+    sections: [],
+    links: [],
     bullets: [
       {
         bulletId: 'acme-api',

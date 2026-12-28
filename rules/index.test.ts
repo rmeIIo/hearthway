@@ -3,9 +3,19 @@ import { loadPersona, type PersonaData } from '../src/persona/index.js';
 import { RULES, RULES_VERSION, validateDraft } from './index.js';
 import type { ResumeDraft } from './types.js';
 
-const draft: ResumeDraft = { language: 'en', bullets: [] };
+const draft: ResumeDraft = {
+  language: 'en',
+  job: '',
+  sections: [],
+  links: [],
+  bullets: [],
+};
 // Neither the empty draft nor the stub rule needs more than this.
-const persona = { persona: { sensitive_fields: [] } } as unknown as PersonaData;
+const persona = {
+  persona: { sensitive_fields: [] },
+  skills: { skills: [] },
+  experiences: [],
+} as unknown as PersonaData;
 const registered = RULES.length;
 
 afterEach(() => {
@@ -25,27 +35,44 @@ test('no issues makes ok true and reports the version', () => {
     ok: true,
     rulesVersion: RULES_VERSION,
     issues: [],
+    keywordGaps: [],
   });
 });
 
-// One draft per rule id that trips that rule and no other.
-const trips: Record<string, string> = {
-  facts: 'Cut by 45%.',
-  metrics: 'Cut by ~40%.',
-  sensitive: 'Write to ada@example.com.',
+// A draft that passes every rule; each trip below changes one thing in it.
+const passing = {
+  text: 'Reduced latency by 40%.',
+  job: 'TypeScript.',
+  sections: ['header', 'experience'],
+};
+const trips: Record<string, Partial<typeof passing>> = {
+  facts: { text: 'Reduced latency by 45%.' },
+  metrics: { text: 'Reduced latency by ~40%.' },
+  sensitive: { text: 'Emailed ada@example.com 40 times.' },
+  bullet: { text: 'Reducing latency by 40%.' },
+  structure: { sections: ['experience', 'header'] },
+  keywords: { job: 'Kubernetes.', text: 'Ran 40 Kubernetes jobs.' },
 };
 
 test('each rule, failing alone, makes ok false', async () => {
   const { data } = await loadPersona('test/fixtures/persona/valid');
-  expect(Object.keys(trips)).toEqual(RULES.map((rule) => rule.id));
-  for (const [id, text] of Object.entries(trips)) {
-    const result = validateDraft(
+  const run = (patch: Partial<typeof passing>) => {
+    const { text, job, sections } = { ...passing, ...patch };
+    return validateDraft(
       {
         language: 'en',
+        job,
+        sections,
+        links: [],
         bullets: [{ bulletId: 'acme-api', lang: 'en', text, claims: [] }],
       },
       data,
     );
+  };
+  expect(run({}).issues).toEqual([]);
+  expect(Object.keys(trips)).toEqual(RULES.map((rule) => rule.id));
+  for (const [id, patch] of Object.entries(trips)) {
+    const result = run(patch);
     expect(result.ok).toBe(false);
     expect(result.issues.map((issue) => issue.rule)).toEqual([id]);
   }
