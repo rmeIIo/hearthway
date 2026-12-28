@@ -1,0 +1,86 @@
+# Hearthway behind Traefik + Tinyauth. Guide: ../tinyauth.md
+# Only Traefik publishes ports. Do not add `ports:` to any other service: the
+# app has no login, so a published port bypasses authentication.
+name: hearthway-tinyauth
+
+services:
+  traefik:
+    image: traefik:v3.8.3
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?set ACME_EMAIL in .env}
+      - --certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - acme:/acme
+
+  tinyauth:
+    image: ghcr.io/tinyauthapp/tinyauth:v5.2.0
+    restart: unless-stopped
+    environment:
+      TINYAUTH_APPURL: ${TINYAUTH_APP_URL:?set TINYAUTH_APP_URL in .env}
+      TINYAUTH_AUTH_USERS: ${TINYAUTH_USERS:?set TINYAUTH_USERS in .env}
+      TINYAUTH_AUTH_SECURECOOKIE: 'true'
+      # On by default upstream: reports the version to the Tinyauth servers.
+      TINYAUTH_ANALYTICS_ENABLED: 'false'
+    volumes:
+      # Session database. Without it, recreating the container logs you out.
+      - tinyauth-data:/data
+    labels:
+      traefik.enable: 'true'
+      traefik.http.routers.tinyauth.rule: Host(`${AUTH_DOMAIN:?set AUTH_DOMAIN in .env}`)
+      traefik.http.routers.tinyauth.entrypoints: websecure
+      traefik.http.routers.tinyauth.tls.certresolver: letsencrypt
+      traefik.http.services.tinyauth.loadbalancer.server.port: '3000'
+      traefik.http.middlewares.tinyauth.forwardauth.address: http://tinyauth:3000/api/auth/traefik
+
+  # Runs once as root to give the node user (uid 1000) ownership of the bind
+  # mount, which Docker creates as root on Linux.
+  data-init:
+    image: hearthway:local
+    pull_policy: never
+    user: root
+    entrypoint: ['chown', '-R', 'node:node', '/app/data']
+    restart: 'no'
+    volumes:
+      - ./data:/app/data
+
+  hearthway:
+    build: ../../..
+    image: hearthway:local
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    environment:
+      HEARTHWAY_HOST: 0.0.0.0
+      # An acknowledgement that a proxy authenticates, not authentication.
+      HEARTHWAY_BEHIND_AUTH_PROXY: 'true'
+      # Without this the Host check is off.
+      HEARTHWAY_ALLOWED_HOSTS: ${DOMAIN:?set DOMAIN in .env}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    volumes:
+      - ./data:/app/data
+    labels:
+      traefik.enable: 'true'
+      traefik.http.routers.hearthway.rule: Host(`${DOMAIN}`)
+      traefik.http.routers.hearthway.entrypoints: websecure
+      traefik.http.routers.hearthway.tls.certresolver: letsencrypt
+      traefik.http.routers.hearthway.middlewares: tinyauth
+      traefik.http.services.hearthway.loadbalancer.server.port: '3000'
+
+volumes:
+  acme:
+  tinyauth-data:
