@@ -5,6 +5,7 @@ import { MAX_TEXT_CHARS, stripTags, visibleText } from '../connectors/html.js';
 import { createHttpContext } from '../connectors/http.js';
 import type { ConnectorContext } from '../connectors/types.js';
 import { createManualJob } from '../jobs/manual.js';
+import { matchJob, type MatchSettings } from '../match/engine.js';
 import { PersonaValidationError } from '../persona/load.js';
 import { readJson, reject, send } from './search-profile-routes.js';
 
@@ -52,6 +53,7 @@ export async function handleManualJobs(
   fetchText: ConnectorContext['fetchText'] = createHttpContext({
     sourceId: 'manual',
   }).fetchText,
+  settings?: MatchSettings,
 ): Promise<boolean> {
   const match = ROUTE.exec(req.url?.split('?')[0] ?? '');
   if (!match || req.method !== 'POST') return false;
@@ -105,7 +107,19 @@ export async function handleManualJobs(
       },
       description: description || null,
     });
-    send(res, result.created ? 201 : 200, result);
+    let matchError: string | undefined;
+    if (settings && result.created && !result.discard_reason) {
+      // The job is saved: a scoring failure must not fail the request.
+      try {
+        await matchJob(db, result.id, { ...settings, dataDir });
+      } catch (error) {
+        matchError = error instanceof Error ? error.message : String(error);
+      }
+    }
+    send(res, result.created ? 201 : 200, {
+      ...result,
+      match_error: matchError,
+    });
   } catch (error) {
     if (!(error instanceof PersonaValidationError)) throw error;
     send(res, 409, {

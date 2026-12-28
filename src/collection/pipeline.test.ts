@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Connector, JobCandidate } from '../connectors/types.js';
 import { runMigrations } from '../db/migrate.js';
+import type { LlmClient } from '../llm/client.js';
 import { createSearchProfile } from '../search-profiles/store.js';
 import { runCollection } from './pipeline.js';
 
@@ -240,6 +241,64 @@ describe('runCollection', () => {
       { source_id: 'inline', status: 'failed', attempts: 0 },
     ]);
     expect(summary.sources[0]?.error).toContain('blocked');
+  });
+
+  const settings = (complete: LlmClient['complete']) => ({
+    llm: { complete },
+    model: 'm1',
+    gapCeiling: 70,
+  });
+  const matchRun = (connector: Connector, complete: LlmClient['complete']) =>
+    runCollection(db, {
+      trigger: 'test',
+      dataDir,
+      connectors: [connector],
+      match: settings(complete),
+    });
+
+  test('scores the approved jobs and triages them', async () => {
+    profile('inline');
+    const complete: LlmClient['complete'] = async ({ schema }) =>
+      schema.parse({
+        criteria: {
+          required_skills: 80,
+          desired_skills: 80,
+          seniority: 80,
+          domain: 80,
+          location: 80,
+        },
+        gaps: [],
+      });
+    const { summary } = await matchRun(
+      inline({ describe: async () => 'We need TypeScript.' }),
+      complete,
+    );
+
+    expect(summary.sources[0]).toMatchObject({ approved: 1, matched: 1 });
+    expect(rows('job')).toMatchObject([{ status: 'triaged' }]);
+  });
+
+  test('records an LLM error without failing the source', async () => {
+    profile('inline');
+    const { summary } = await matchRun(
+      inline({ describe: async () => 'We need TypeScript.' }),
+      async () => {
+        throw new Error('LLM down');
+      },
+    );
+
+    expect(summary.sources[0]).toMatchObject({ status: 'ok' });
+    expect(summary.sources[0]?.error).toContain('LLM down');
+    expect(rows('job')).toMatchObject([{ status: 'new' }]);
+  });
+
+  test('does not call the LLM without a description', async () => {
+    profile('inline');
+    const complete = vi.fn();
+    await matchRun(inline({ describe: async () => null }), complete);
+
+    expect(complete).not.toHaveBeenCalled();
+    expect(rows('job')).toMatchObject([{ status: 'new' }]);
   });
 
   test('writes a run with no sources without active profiles', async () => {

@@ -18,6 +18,7 @@ export type Config = {
     dailyCallLimit: number;
   };
   matchThreshold: number;
+  matchGapCeiling: number;
   personaAiAssistEnabled: boolean;
   sources: Record<string, boolean>;
   notify: { webhookUrl: string; ntfyUrl: string };
@@ -149,6 +150,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       ),
     },
     matchThreshold: int('MATCH_THRESHOLD', 70, 0, 100),
+    matchGapCeiling: int('MATCH_REQUIRED_GAP_CEILING', 70, 0, 100),
     personaAiAssistEnabled: bool('PERSONA_AI_ASSIST_ENABLED', true),
     sources,
     notify: {

@@ -14,6 +14,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { RateLimitError } from '../connectors/types.js';
 import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
+import type { MatchSettings } from '../match/engine.js';
 import { createServer } from './index.js';
 import { handleManualJobs } from './manual-job-routes.js';
 
@@ -21,6 +22,7 @@ let root: string;
 let db: DatabaseSync;
 let servers: Server[];
 let page: () => Promise<string>;
+let match: MatchSettings | undefined;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'hw-manual-routes-'));
@@ -34,6 +36,7 @@ beforeEach(() => {
   db = openDatabase(root);
   runMigrations(db, root, undefined, () => {});
   servers = [];
+  match = undefined;
 });
 
 afterEach(async () => {
@@ -55,7 +58,7 @@ async function listen(server: Server): Promise<number> {
 async function post(path: string, body: unknown) {
   const port = await listen(
     createHttpServer((req, res) => {
-      void handleManualJobs(db, root, req, res, () => page());
+      void handleManualJobs(db, root, req, res, () => page(), match);
     }),
   );
   const res = await fetch(`http://127.0.0.1:${port}/api/jobs/manual${path}`, {
@@ -132,6 +135,25 @@ test('creates a job from a long text', async () => {
     status: 200,
     body: { created: false },
   });
+});
+
+test('saves the job and reports a match error', async () => {
+  match = {
+    llm: {
+      complete: async () => {
+        throw new Error('LLM down');
+      },
+    },
+    model: 'm1',
+    gapCeiling: 70,
+  };
+  const job = { title: 'Developer', company: 'Acme', description: 'Build.' };
+
+  expect(await post('', job)).toMatchObject({
+    status: 201,
+    body: { created: true, match_error: 'LLM down' },
+  });
+  expect(jobs()).toBe(1);
 });
 
 test('refuses a foreign Host', async () => {
