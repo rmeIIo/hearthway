@@ -17,6 +17,7 @@ import { handleJobs } from './job-list-routes.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { handleManualJobs } from './manual-job-routes.js';
 import { createPersonaApi } from './persona-api.js';
+import { handleRuns } from './run-routes.js';
 import { handleSearchProfiles } from './search-profile-routes.js';
 import { serveStatic } from './static.js';
 
@@ -80,6 +81,7 @@ export function createServer({
     const funnelDb = path?.startsWith('/api/funnel') ? db : undefined;
     const manualDb = path?.startsWith('/api/jobs/manual') ? db : undefined;
     const jobsDb = path === '/api/jobs' ? db : undefined;
+    const runsDb = path === '/api/runs' ? db : undefined;
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.
     const privacy = path === '/api/llm/privacy';
@@ -91,7 +93,8 @@ export function createServer({
         profilesDb ||
         funnelDb ||
         manualDb ||
-        jobsDb) &&
+        jobsDb ||
+        runsDb) &&
       checkHost &&
       !allowed(hostname(req))
     ) {
@@ -168,6 +171,16 @@ export function createServer({
     if (jobsDb) {
       try {
         if (handleJobs(jobsDb, matchThreshold, req, res)) return;
+      } catch (error) {
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+        return;
+      }
+    }
+    if (runsDb) {
+      try {
+        if (handleRuns(runsDb, req, res)) return;
       } catch (error) {
         logger?.error('http.request_failed', { error: String(error) });
         if (!res.headersSent) res.writeHead(500);
