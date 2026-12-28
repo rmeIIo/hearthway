@@ -18,7 +18,7 @@ import {
 } from '../llm/client.js';
 import { recordConsent } from '../llm/privacy.js';
 import { createLogger } from '../server/logger.js';
-import { matchJob, type MatchDeps } from './engine.js';
+import { markStale, matchJob, type MatchDeps } from './engine.js';
 import { PROMPT_VERSION } from './prompt.js';
 import type { MatchResult } from './schema.js';
 
@@ -137,6 +137,20 @@ describe('matchJob', () => {
 
     expect((await match(id)).status).toBe('matched');
     expect(matches().map((m) => m.stale)).toEqual([1, 0]);
+  });
+
+  test('marks matches of triaged jobs stale when the persona changes', async () => {
+    const id = insertJob();
+    await match(id);
+    const hash = String(matches()[0]?.persona_hash);
+
+    expect(markStale(db, hash)).toBe(0);
+    expect(matches().map((m) => m.stale)).toEqual([0]);
+    expect(markStale(db, 'other')).toBe(1);
+    expect(markStale(db, 'other')).toBe(0);
+    expect(matches().map((m) => m.stale)).toEqual([1]);
+    expect(job(id)?.status).toBe('triaged');
+    expect(prompts).toHaveLength(1);
   });
 
   test('skips a job that is not new or was discarded', async () => {

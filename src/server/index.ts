@@ -55,7 +55,7 @@ export function createServer({
   matchThreshold?: number;
   match?: MatchSettings;
 } = {}): http.Server {
-  const personaApi = createPersonaApi({ dataDir, logger });
+  const personaApi = createPersonaApi({ dataDir, logger, db });
   const serve = serveStatic(webRoot);
   // A proxy with no list is trusted to validate the Host itself.
   const checkHost = !behindAuthProxy || allowedHosts.length > 0;
