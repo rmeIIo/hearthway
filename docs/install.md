@@ -138,8 +138,8 @@ consent must be in place first.
 2. **Privacy consent** (needed only for scoring). Nothing is sent to the LLM
    provider until you accept. Each scoring request sends your persona, without
    the fields marked sensitive, and the job's title, company, location and
-   description. The app has no screen for this step yet, so accept from a
-   terminal on the same machine:
+   description; see the [privacy policy](privacy.md). The app has no screen for
+   this step yet, so accept from a terminal on the same machine:
 
    ```sh
    # Shows the provider and model that would be used:
@@ -158,7 +158,7 @@ consent must be in place first.
 4. **Collection** (optional). Set `SOURCE_LINKEDIN_ENABLED=true`, restart the
    app (with Compose, `docker compose up -d`), and create a profile under
    **Search profiles** with `linkedin` in **Sources**. It runs on the next
-   scheduled time.
+   scheduled time. Read the [sources notice](sources.md) first.
 
 ## Data and backup
 

@@ -47,6 +47,9 @@ scored job, follow the [install guide](docs/install.md).
 - [Persona guide](docs/persona-guide.md): the persona files, every field and what
   is sent to the LLM.
 - [Connector guide](docs/connector-guide.md): add a job source.
+- [Privacy policy](docs/privacy.md): what leaves your machine, what stays and
+  what is logged.
+- [Job sources](docs/sources.md): LinkedIn's limits and risks, and manual entry.
 - [Traefik and Tinyauth recipe](docs/recipes/tinyauth.md): put a login in front
   of Hearthway to reach it over the internet.
 - [Umbrel package](umbrel/hearthway/README.md): notes for testing the package in

@@ -7,6 +7,8 @@ const REQUIRED = [
   'docs/install.md',
   'docs/persona-guide.md',
   'docs/connector-guide.md',
+  'docs/privacy.md',
+  'docs/sources.md',
 ];
 
 const root = new URL('../', import.meta.url);
