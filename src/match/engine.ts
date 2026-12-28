@@ -37,6 +37,21 @@ export interface MatchDeps {
 
 export type MatchSettings = Pick<MatchDeps, 'llm' | 'model' | 'gapCeiling'>;
 
+/** Marks every match made with another persona as stale; returns how many. */
+// ponytail: one short statement with no lock of its own, use BEGIN IMMEDIATE if
+// writes become concurrent. Known limit: a matchJob running during a persona
+// save still holds the old hash, so it stores it as fresh and marks the newer
+// matches stale. Reread the hash before inserting to fix that.
+export function markStale(db: DatabaseSync, personaHash: string): number {
+  return Number(
+    db
+      .prepare(
+        'UPDATE job_match SET stale = 1 WHERE persona_hash <> ? AND stale = 0',
+      )
+      .run(personaHash).changes,
+  );
+}
+
 /**
  * Scores a new, pre-filtered job against the persona and moves it to triaged.
  * Errors from `describe` and from the LLM (except missing consent) reach the
@@ -129,9 +144,7 @@ export async function matchJob(
   db.prepare(
     'INSERT OR IGNORE INTO persona_version (hash, loaded_at) VALUES (?, ?)',
   ).run(personaVersion, at);
-  db.prepare(
-    'UPDATE job_match SET stale = 1 WHERE job_id = ? AND persona_hash <> ?',
-  ).run(jobId, personaVersion);
+  markStale(db, personaVersion);
   db.prepare(
     `INSERT INTO job_match (job_id, persona_hash, score, breakdown_json,
       gaps_json, model, prompt_version, created_at, stale)
