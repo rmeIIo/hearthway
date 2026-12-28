@@ -185,10 +185,26 @@ button:active {
 }
 
 button[type='submit'],
-button.primary {
+button.primary,
+a.primary {
   background: var(--color-link);
   border-color: var(--color-link);
   color: var(--color-card);
+}
+
+a.primary {
+  display: inline-block;
+  margin: 8px 0 24px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.job-description {
+  max-width: 48rem;
+  margin: 8px 0 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 form {

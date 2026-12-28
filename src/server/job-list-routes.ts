@@ -3,15 +3,62 @@ import type { DatabaseSync } from 'node:sqlite';
 import { STAGES } from '../funnel/stages.js';
 import { reject, send } from './search-profile-routes.js';
 
-/** Returns false when the request is not GET /api/jobs. */
+/** Any single segment, so a malformed id also gets the JSON 404. */
+export const JOB_PATH = /^\/api\/jobs\/([^/]+)$/;
+
+function sendJob(
+  db: DatabaseSync,
+  threshold: number,
+  id: string,
+  res: ServerResponse,
+) {
+  const job = /^\d+$/.test(id)
+    ? db
+        .prepare(
+          `SELECT id, title, company, location, status AS stage, source_id,
+            description, apply_url, discard_reason, first_seen
+            FROM job WHERE id = ?`,
+        )
+        .get(Number(id))
+    : undefined;
+  if (!job) {
+    send(res, 404, { error: 'not_found' });
+    return;
+  }
+  const row = db
+    .prepare(
+      `SELECT score, breakdown_json, gaps_json, model, created_at
+        FROM job_match WHERE job_id = ? AND stale = 0
+        ORDER BY id DESC LIMIT 1`,
+    )
+    .get(Number(id));
+  const match = row
+    ? {
+        score: row.score,
+        breakdown: JSON.parse(String(row.breakdown_json)),
+        gaps: JSON.parse(String(row.gaps_json)),
+        model: row.model,
+        created_at: row.created_at,
+      }
+    : null;
+  send(res, 200, { threshold, job, match });
+}
+
+/** Returns false when the request is not GET /api/jobs or /api/jobs/:id. */
 export function handleJobs(
   db: DatabaseSync,
   threshold: number,
   req: IncomingMessage,
   res: ServerResponse,
 ): boolean {
-  const [path, ...query] = (req.url ?? '').split('?');
-  if (path !== '/api/jobs' || req.method !== 'GET') return false;
+  const [path = '', ...query] = (req.url ?? '').split('?');
+  if (req.method !== 'GET') return false;
+  const id = JOB_PATH.exec(path)?.[1];
+  if (id !== undefined) {
+    sendJob(db, threshold, id, res);
+    return true;
+  }
+  if (path !== '/api/jobs') return false;
   const params = new URLSearchParams(query.join('?'));
   const stage = params.get('stage');
   const source = params.get('source');
