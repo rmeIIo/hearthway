@@ -32,7 +32,7 @@ type Saved = { data: PersonaData; personaVersion: string };
 type Errors = Record<string, string>;
 
 // Numbers and comma-separated lists stay as typed text until the save.
-interface Draft {
+export interface Draft {
   name: string;
   headline: string;
   contact: Record<(typeof CONTACT)[number], string>;

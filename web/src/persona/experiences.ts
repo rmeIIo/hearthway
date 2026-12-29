@@ -47,7 +47,7 @@ export const fromExperience = ({
   role,
   period,
   bullets,
-}: Experience): ExperienceDraft => ({
+}: Omit<Experience, 'schema_version'>): ExperienceDraft => ({
   slug,
   company,
   role: fromByLang(role),
