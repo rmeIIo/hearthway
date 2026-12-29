@@ -16,7 +16,7 @@ import type { Logger } from './logger.js';
 import { readBody } from './persona-api.js';
 import { send } from './search-profile-routes.js';
 
-const MAX_TEXT_CHARS = 20_000;
+export const MAX_DRAFT_TEXT_CHARS = 20_000;
 
 /** Returns false when the request is not `POST /api/persona/draft`. */
 export function createPersonaAssistRoutes({
@@ -76,7 +76,8 @@ export function createPersonaAssistRoutes({
       if (typeof text !== 'string' || !text.trim()) {
         return fail(400, 'text_required');
       }
-      if (text.length > MAX_TEXT_CHARS) return fail(413, 'text_too_large');
+      if (text.length > MAX_DRAFT_TEXT_CHARS)
+        return fail(413, 'text_too_large');
       const persona = await currentPersona();
       send(res, 200, {
         draft: await assistPersonaDraft({ llm, persona, text }),

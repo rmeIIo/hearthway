@@ -19,6 +19,7 @@ import { handleFunnel } from './funnel-routes.js';
 import { handleJobs, JOB_PATH } from './job-list-routes.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { handleManualJobs } from './manual-job-routes.js';
+import { openApiSpec } from './openapi.js';
 import { createPersonaApi } from './persona-api.js';
 import { createPersonaAssistRoutes } from './persona-assist-routes.js';
 import { handleResumePdf, RESUME_PDF_PATH } from './resume-pdf-routes.js';
@@ -168,6 +169,12 @@ export function createServer({
         if (!res.headersSent) res.writeHead(500);
         res.end();
       }
+      return;
+    }
+    // No Host check: the spec holds no secret or personal data.
+    if (req.method === 'GET' && path === '/api/openapi.json') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(openApiSpec));
       return;
     }
     if (persona) {

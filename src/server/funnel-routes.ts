@@ -9,7 +9,7 @@ import {
 import { readJson, reject, send } from './search-profile-routes.js';
 
 const ROUTE = /^\/api\/funnel(?:\/jobs\/(\d+)\/stage)?$/;
-const BOARD = STAGES.filter((stage) => stage !== 'possibly_closed');
+export const BOARD = STAGES.filter((stage) => stage !== 'possibly_closed');
 const DATED: readonly Stage[] = ['applied', 'interview', 'offer', 'rejected'];
 
 /** The board's jobs, or only the one with this id, each with its history. */

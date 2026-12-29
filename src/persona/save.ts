@@ -18,7 +18,7 @@ import {
 import { backupPersonaDir, CURRENT_SCHEMA_VERSION } from './migrate.js';
 import type { PersonaData } from './schema.js';
 
-const SLUG = /^[a-z0-9][a-z0-9-]*$/;
+export const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
