@@ -22,6 +22,7 @@ import { handleManualJobs } from './manual-job-routes.js';
 import { createPersonaApi } from './persona-api.js';
 import { createPersonaAssistRoutes } from './persona-assist-routes.js';
 import { handleResumePdf, RESUME_PDF_PATH } from './resume-pdf-routes.js';
+import { handleResumes, RESUME_ROUTES_PATH } from './resume-routes.js';
 import { handleRuns } from './run-routes.js';
 import { handleSearchProfiles } from './search-profile-routes.js';
 import { serveStatic } from './static.js';
@@ -103,6 +104,7 @@ export function createServer({
       path === '/api/jobs' || JOB_PATH.test(path ?? '') ? db : undefined;
     const runsDb = path === '/api/runs' ? db : undefined;
     const resumeDb = RESUME_PDF_PATH.test(path ?? '') ? db : undefined;
+    const resumeRoutesDb = RESUME_ROUTES_PATH.test(path ?? '') ? db : undefined;
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.
     const privacy = path === '/api/llm/privacy';
@@ -118,7 +120,8 @@ export function createServer({
         manualDb ||
         jobsDb ||
         runsDb ||
-        resumeDb) &&
+        resumeDb ||
+        resumeRoutesDb) &&
       checkHost &&
       !allowed(hostname(req))
     ) {
@@ -216,6 +219,17 @@ export function createServer({
     if (resumeDb) {
       try {
         if (await handleResumePdf(resumeDb, dataDir, renderer, req, res))
+          return;
+      } catch (error) {
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+        return;
+      }
+    }
+    if (resumeRoutesDb) {
+      try {
+        if (await handleResumes(resumeRoutesDb, dataDir, match, req, res))
           return;
       } catch (error) {
         logger?.error('http.request_failed', { error: String(error) });
