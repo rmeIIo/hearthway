@@ -93,7 +93,8 @@ export function handleJobs(
           SELECT job_id, score, MAX(id) FROM job_match
           WHERE stale = 0 GROUP BY job_id
         ) AS m ON m.job_id = job.id
-        WHERE (? IS NULL OR status = ?) AND (? IS NULL OR source_id = ?)
+        WHERE ((? IS NULL AND status <> 'possibly_closed') OR status = ?)
+          AND (? IS NULL OR source_id = ?)
         ORDER BY m.score DESC, first_seen DESC, job.id DESC`,
     )
     .all(stage, stage, source, source);

@@ -28,6 +28,7 @@ const allowed = [
   'interview rejected user',
   'new possibly_closed system',
   'triaged possibly_closed system',
+  'possibly_closed new system',
   'possibly_closed triaged system',
   'possibly_closed discarded user',
   // Going back

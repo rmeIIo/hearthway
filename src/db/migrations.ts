@@ -158,4 +158,9 @@ export const migrations: Migration[] = [
     name: 'resume_prompt_version',
     sql: 'ALTER TABLE resume ADD COLUMN prompt_version TEXT;',
   },
+  {
+    version: 6,
+    name: 'job_missed_runs',
+    sql: 'ALTER TABLE job ADD COLUMN missed_runs INTEGER NOT NULL DEFAULT 0;',
+  },
 ];

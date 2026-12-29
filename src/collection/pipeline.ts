@@ -10,6 +10,7 @@ import {
   type JobCandidate,
 } from '../connectors/types.js';
 import { findJobId, upsertJob } from '../jobs/dedup.js';
+import { reconcileSource } from './closed.js';
 import { matchJob, type MatchSettings } from '../match/engine.js';
 import { loadPersona } from '../persona/load.js';
 import type { Preferences } from '../persona/schema.js';
@@ -101,6 +102,9 @@ export async function runCollection(
     entry: SourceSummary;
   }[] = [];
 
+  // What each source returned. An incomplete source says nothing about absence.
+  const bySource = new Map<string, { seen: Set<number>; complete: boolean }>();
+
   // Enforces the source policy, then records the call about to be made.
   // Only `collect` counts; `describe` calls are not limited.
   function reserveCall({ id, policy }: Connector) {
@@ -130,6 +134,7 @@ export async function runCollection(
     connector: Connector,
     discardReason: ReturnType<typeof prefilter>,
     entry: SourceSummary,
+    seen: Set<number>,
   ) {
     // `enabled` of an existing row belongs to the scheduler.
     db.prepare(
@@ -194,7 +199,7 @@ export async function runCollection(
       };
       // A known job only moves last_seen: no pre-filter, no describe.
       if (findJobId(db, job) !== null) {
-        upsertJob(db, job, now().toISOString());
+        seen.add(upsertJob(db, job, now().toISOString()).id);
         entry.duplicates++;
         continue;
       }
@@ -226,6 +231,7 @@ export async function runCollection(
         description,
         lang: detectLang(`${job.title} ${description ?? ''}`),
       });
+      seen.add(id);
       if (!created) {
         entry.duplicates++;
         continue;
@@ -290,9 +296,21 @@ export async function runCollection(
           approved: 0,
         };
         summary.sources.push(entry);
+        const source = bySource.get(connector.id) ?? {
+          seen: new Set<number>(),
+          complete: true,
+        };
+        bySource.set(connector.id, source);
         try {
-          await collectSource(profile, connector, discardReason, entry);
+          await collectSource(
+            profile,
+            connector,
+            discardReason,
+            entry,
+            source.seen,
+          );
         } catch (error) {
+          source.complete = false;
           if (error instanceof SourceLimitError) {
             entry.skipped = error.reason;
           } else {
@@ -301,6 +319,9 @@ export async function runCollection(
           }
         }
       }
+    }
+    for (const [sourceId, { seen, complete }] of bySource) {
+      if (complete) reconcileSource(db, { sourceId, seen, now });
     }
     if (match) await matchApproved(match);
   } catch (error) {
