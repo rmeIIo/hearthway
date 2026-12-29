@@ -19,6 +19,7 @@ import { handleJobs, JOB_PATH } from './job-list-routes.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { handleManualJobs } from './manual-job-routes.js';
 import { createPersonaApi } from './persona-api.js';
+import { createPersonaAssistRoutes } from './persona-assist-routes.js';
 import { handleResumePdf, RESUME_PDF_PATH } from './resume-pdf-routes.js';
 import { handleRuns } from './run-routes.js';
 import { handleSearchProfiles } from './search-profile-routes.js';
@@ -45,6 +46,7 @@ export function createServer({
   llm = llmStatus(llmConfig),
   matchThreshold = 70,
   match,
+  personaAiAssistEnabled = true,
   chromiumPath,
   renderer = createPdfRenderer({ executablePath: chromiumPath, logger }),
 }: {
@@ -58,10 +60,17 @@ export function createServer({
   llm?: ReturnType<typeof llmStatus>;
   matchThreshold?: number;
   match?: MatchSettings;
+  personaAiAssistEnabled?: boolean;
   chromiumPath?: string;
   renderer?: PdfRenderer | null;
 } = {}): http.Server {
   const personaApi = createPersonaApi({ dataDir, logger, db });
+  const personaAssist = createPersonaAssistRoutes({
+    dataDir,
+    llm: match?.llm ?? null,
+    enabled: personaAiAssistEnabled,
+    logger,
+  });
   const serve = serveStatic(webRoot);
   // A proxy with no list is trusted to validate the Host itself.
   const checkHost = !behindAuthProxy || allowedHosts.length > 0;
@@ -97,8 +106,10 @@ export function createServer({
     // under its own domain name.
     const privacy = path === '/api/llm/privacy';
     const persona = path === '/api/persona' || path === '/api/persona/example';
+    const draft = path === '/api/persona/draft';
     if (
       (persona ||
+        draft ||
         path === '/api/llm/status' ||
         privacy ||
         profilesDb ||
@@ -159,6 +170,7 @@ export function createServer({
       void personaApi(req, res);
       return;
     }
+    if (draft && (await personaAssist(req, res))) return;
     if (profilesDb) {
       try {
         if (await handleSearchProfiles(profilesDb, req, res)) return;
@@ -308,6 +320,7 @@ export async function start(
     llm,
     matchThreshold: config.matchThreshold,
     match,
+    personaAiAssistEnabled: config.personaAiAssistEnabled,
     chromiumPath: config.chromiumPath,
   });
   try {
