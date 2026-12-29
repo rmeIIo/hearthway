@@ -63,3 +63,19 @@ test('the first person fails', () => {
     );
   }
 });
+
+test('every bullet issue is a style issue', () => {
+  const issues = bullets.check(
+    {
+      language: 'en',
+      job: '',
+      sections: [],
+      links: [],
+      bullets: [
+        { bulletId: 'acme-api', lang: 'en', text: 'Leading.', claims: [] },
+      ],
+    },
+    {} as PersonaData,
+  );
+  expect(issues.map((issue) => issue.kind)).toEqual(['style', 'style']);
+});
