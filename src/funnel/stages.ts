@@ -30,6 +30,8 @@ const EDGES: readonly { from: Stage; to: Stage; by: readonly Actor[] }[] = [
 
   { from: 'new', to: 'possibly_closed', by: ['system'] },
   { from: 'triaged', to: 'possibly_closed', by: ['system'] },
+  // BR-20: a job that reappears goes back to where it was, `new` included.
+  { from: 'possibly_closed', to: 'new', by: ['system'] },
   { from: 'possibly_closed', to: 'triaged', by: ['system'] },
   { from: 'possibly_closed', to: 'discarded', by: ['user'] },
 

@@ -127,7 +127,10 @@ test('filters by stage and source, alone or together', async () => {
   const b = insertJob({ status: 'possibly_closed' });
   const c = insertJob({ status: 'possibly_closed', source: 'manual' });
   expect(await ids('?stage=possibly_closed')).toEqual([c, b]);
-  expect(await ids('?source=linkedin')).toEqual([b, a]);
+  // Without a stage, possibly_closed jobs are hidden.
+  expect(await ids()).toEqual([a]);
+  expect(await ids('?source=linkedin')).toEqual([a]);
+  expect(await ids('?source=manual')).toEqual([]);
   expect(await ids('?stage=possibly_closed&source=manual')).toEqual([c]);
   expect(await ids('?stage=offer')).toEqual([]);
 });
