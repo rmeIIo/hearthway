@@ -47,7 +47,11 @@ const match = (capped = false, gaps: object[] = []) => ({
 });
 
 function open(response: Response) {
-  const fetch = vi.fn().mockResolvedValue(response);
+  // Every call after the job finds no resume.
+  const fetch = vi
+    .fn()
+    .mockImplementation(async () => new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(response);
   vi.stubGlobal('fetch', fetch);
   render(
     <MemoryRouter initialEntries={['/jobs/1']}>
@@ -114,10 +118,12 @@ test('the apply link opens a new tab and changes nothing', async () => {
   expect(link.getAttribute('rel')).toContain('noopener');
   // jsdom cannot navigate.
   link.addEventListener('click', (event) => event.preventDefault());
+  await screen.findByRole('button', { name: t('resume.generate') });
 
   await userEvent.click(link);
 
-  expect(fetch).toHaveBeenCalledTimes(1);
+  // The job and its resume, nothing for the click.
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 test.each(['', 'javascript:alert(1)', null])(
