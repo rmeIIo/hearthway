@@ -30,6 +30,7 @@ const job: JobCandidate = {
 let dataDir: string;
 let db: DatabaseSync;
 let clock: number;
+let listing: string;
 
 beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), 'hw-pipeline-'));
@@ -40,6 +41,7 @@ beforeEach(() => {
   db.exec('PRAGMA foreign_keys = ON');
   runMigrations(db, dataDir, undefined, () => {});
   clock = Date.UTC(2026, 0, 1);
+  listing = response;
 });
 
 afterEach(() => {
@@ -61,7 +63,7 @@ const run = (...connectors: Connector[]) =>
     },
     fetchText: async (url) => {
       if (url !== FAKE_URL) throw new Error(`unexpected ${url}`);
-      return response;
+      return listing;
     },
   });
 
@@ -299,6 +301,72 @@ describe('runCollection', () => {
 
     expect(complete).not.toHaveBeenCalled();
     expect(rows('job')).toMatchObject([{ status: 'new' }]);
+  });
+
+  // One run a minute apart, past the fake connector's minimum interval.
+  const later = (connector: Connector = fake) => {
+    clock += 60_000;
+    return run(connector);
+  };
+  const listed = JSON.stringify([
+    {
+      position: job.title,
+      employer: job.company,
+      city: null,
+      link: job.apply_url,
+      body: null,
+    },
+  ]);
+  const status = () => rows('job')[0]?.status;
+
+  test('closes a job gone for three runs and reopens it', async () => {
+    profile('fake');
+    listing = listed;
+    await later();
+    listing = '[]';
+    await later();
+    await later();
+    expect(status()).toBe('new');
+    await later();
+    expect(status()).toBe('possibly_closed');
+    listing = listed;
+    await later();
+
+    expect(rows('job')).toMatchObject([{ status: 'new', missed_runs: 0 }]);
+  });
+
+  test('does not count a failed or rate limited run', async () => {
+    profile('fake');
+    listing = listed;
+    await later();
+    listing = '[]';
+    await later();
+    listing = 'not json';
+    const failed = await later();
+    expect(failed.summary.sources[0]).toMatchObject({ status: 'failed' });
+    listing = '[]';
+    await later();
+    // No clock advance: still inside the minimum interval.
+    const limited = await run(fake);
+    expect(limited.summary.sources[0]?.skipped).toBe('min-interval');
+
+    expect(rows('job')).toMatchObject([{ status: 'new', missed_runs: 2 }]);
+    await later();
+    expect(status()).toBe('possibly_closed');
+  });
+
+  test('counts a job seen by any profile of the source', async () => {
+    profile('inline');
+    profile('inline');
+    let calls = 0;
+    const connector = inline({
+      policy: { minIntervalSeconds: 0, dailyLimit: 100, attribution: null },
+      // Only the first profile of each run gets the job back.
+      collect: async () => (calls++ % 2 === 0 ? [job] : []),
+    });
+    for (let i = 0; i < 4; i++) await run(connector);
+
+    expect(rows('job')).toMatchObject([{ status: 'new', missed_runs: 0 }]);
   });
 
   test('writes a run with no sources without active profiles', async () => {
