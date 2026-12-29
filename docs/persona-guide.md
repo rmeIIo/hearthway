@@ -195,14 +195,42 @@ Each bullet:
 
 ## What `origin`, `confirmed` and `metric` do today
 
-They are validated and stored, and **nothing filters on them yet**. In
-particular, a bullet with `confirmed: false`, `origin: ai` or `metric: PENDING`
-**is still sent to the LLM provider** and counts as evidence in the match score.
-If you do not want a bullet to count, remove it.
+A generated resume only uses bullets with `confirmed: true` and a `metric` other
+than `PENDING`. `origin` is only a record of who wrote the bullet.
+
+Match scoring does not filter on them: a bullet with `confirmed: false`,
+`origin: ai` or `metric: PENDING` **is still sent to the LLM provider** and counts
+as evidence in the match score. If you do not want a bullet to count there,
+remove it.
 
 In the browser, a new bullet starts as `origin: user`, unconfirmed, with its
-metric pending. Changing `origin` does not change `confirmed`. There is no AI
-assistant yet.
+metric pending. Changing `origin` does not change `confirmed`.
+
+## Drafting with the assistant
+
+On the persona page, paste an old resume or other text (up to 20,000 characters)
+and click **Generate draft**. The assistant needs `LLM_BASE_URL` and `LLM_MODEL`,
+and `PERSONA_AI_ASSIST_ENABLED` not set to `false`; otherwise it is shown as
+unavailable. Restart the server after changing any of them.
+
+Emails, phone numbers, documents and addresses that the app recognizes are
+replaced with placeholders before the text is sent. The recognition is based on
+patterns and on your saved contact fields, so it can miss some; names and the
+rest of the text are sent as they are. If you have not accepted the privacy
+notice for your provider, it is shown with the text to be sent, and nothing is
+sent until you confirm.
+
+The draft is added to the form and **nothing is saved** until you click
+**Save persona**:
+
+- Contact fields are filled only where empty.
+- Experiences and bullets are added after yours. Each bullet has origin AI, is
+  unconfirmed and has its metric pending.
+- Skills are added, except those with a name you already have.
+
+Review each item: edit it, tick **Confirmed** once you have checked that it is
+true, or remove it. To use a bullet in a resume, also fill in its metric and
+untick **Metric pending**. Unconfirmed items can be saved and reviewed later.
 
 ## Sensitive fields
 
