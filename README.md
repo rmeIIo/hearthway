@@ -20,6 +20,8 @@ and a documented public API are **not available yet**.
 - Scheduled collection from LinkedIn's guest search: opt-in and best effort. It
   records title, company, location and link, without the description, so these
   jobs are not scored.
+- Scheduled collection of remote jobs from Remotive's public API: opt-in, with
+  descriptions.
 - Manual job entry from a URL or pasted text.
 - Deduplication and a pre-filter on title, level, remote and location.
 - Match scoring with your own OpenAI-compatible LLM provider: a 0 to 100 score,
