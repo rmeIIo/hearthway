@@ -61,6 +61,31 @@ test('unknown path returns 404', async () => {
   expect(res.status).toBe(404);
 });
 
+test('GET /api/openapi.json serves the spec, ignoring the query', async () => {
+  const res = await fetch(`${base}/api/openapi.json?x=1`);
+
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('application/json');
+  expect(await res.json()).toMatchObject({
+    openapi: '3.1.0',
+    paths: expect.any(Object),
+  });
+});
+
+test('GET /api/openapi.json is served to a foreign Host', async () => {
+  const status = await new Promise((done) => {
+    get(
+      `${base}/api/openapi.json`,
+      { headers: { host: 'evil.test' } },
+      (res) => {
+        res.resume();
+        done(res.statusCode);
+      },
+    );
+  });
+  expect(status).toBe(200);
+});
+
 test('POST /api/persona/draft with a foreign Host returns 403', async () => {
   // fetch() does not let a test override Host.
   const status = await new Promise((done) => {

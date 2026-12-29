@@ -21,8 +21,8 @@ const httpUrl = z.url({
 });
 const required = z.string('required').trim().min(1, 'required');
 
-const ExtractSchema = z.object({ url: httpUrl });
-const JobSchema = z
+export const ExtractSchema = z.object({ url: httpUrl });
+export const JobSchema = z
   .object({
     apply_url: z.union([z.literal(''), httpUrl]).nullish(),
     title: required,
