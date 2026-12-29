@@ -183,6 +183,11 @@ consent must be in place first.
    `linkedin` or `remotive` in **Sources**. It runs on the next scheduled time.
    Read the [sources notice](sources.md) first.
 
+## API
+
+The running app describes its REST API in OpenAPI 3.1 at
+<http://localhost:3000/api/openapi.json>, for integrations such as n8n.
+
 ## Data and backup
 
 Everything is in the data folder (`./data` by default, also with Compose): the
