@@ -27,10 +27,13 @@ export const structure: Rule = {
     const issues: Issue[] = [];
     const order = sections.map((name) => SECTION_ORDER.indexOf(name));
     if (order.some((at, i) => at < 0 || at <= (order[i - 1] ?? -1))) {
-      issues.push(issue('sections are not in the expected order'));
+      issues.push({
+        ...issue('sections are not in the expected order'),
+        kind: 'style',
+      });
     }
     if (links.length > MAX_LINKS) {
-      issues.push(issue('links has too many entries'));
+      issues.push({ ...issue('links has too many entries'), kind: 'style' });
     }
     bullets.forEach(({ bulletId, text }, i) => {
       if (PROHIBITED.test(text)) {
