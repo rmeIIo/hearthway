@@ -45,13 +45,23 @@ beforeEach(() => {
 afterEach(() => {
   stop();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   db.close();
   rmSync(dataDir, { recursive: true, force: true });
 });
 
 const start = (
   collect: Connector['collect'],
-  { enabled = true, schedule = '* * * * *' } = {},
+  {
+    enabled = true,
+    schedule = '* * * * *',
+    ...options
+  }: {
+    enabled?: boolean;
+    schedule?: string;
+  } & Partial<
+    Pick<Parameters<typeof startScheduler>[0], 'match' | 'digest'>
+  > = {},
 ) => {
   ({ stop } = startScheduler({
     db,
@@ -62,6 +72,7 @@ const start = (
     logger,
     now: () => clock,
     tickMs: TICK,
+    ...options,
   }));
 };
 
@@ -134,6 +145,56 @@ test.each([
 
   expect(runs()).toHaveLength(expected);
   await finished(expected);
+});
+
+const match = {
+  model: 'm1',
+  gapCeiling: 70,
+  llm: {
+    complete: async ({ user, schema }) => {
+      const score = user.includes('Zeta Developer') ? 100 : 0;
+      return schema.parse({
+        criteria: {
+          required_skills: score,
+          desired_skills: score,
+          seniority: score,
+          domain: score,
+          location: score,
+        },
+        gaps: [],
+      });
+    },
+  },
+} satisfies Parameters<typeof startScheduler>[0]['match'];
+
+const found = (title: string, n: number): JobCandidate => ({
+  title,
+  company: 'Initech',
+  location: null,
+  apply_url: `https://jobs.example.com/${n}`,
+  description: 'We build APIs.',
+});
+
+test.each([
+  ['sends one digest of the jobs above the threshold', 'https://h.test/x', 1],
+  ['calls nothing without a notification URL', '', 0],
+])('%s', async (_label, webhookUrl, calls) => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response());
+  vi.stubGlobal('fetch', fetch);
+  start(async () => [found('Zeta Developer', 1), found('Data Developer', 2)], {
+    match,
+    digest: { threshold: 70, webhookUrl, ntfyUrl: '' },
+  });
+  tick(at(5, 8));
+  await finished(1);
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(calls));
+
+  expect(db.prepare('SELECT * FROM job_match').all()).toHaveLength(2);
+  const sent = fetch.mock.calls.flatMap(
+    ([, init]) =>
+      (JSON.parse(String(init?.body)) as { jobs: { title: string }[] }).jobs,
+  );
+  expect(sent.map((job) => job.title)).toEqual(calls ? ['Zeta Developer'] : []);
 });
 
 test('logs a failed run without throwing', async () => {

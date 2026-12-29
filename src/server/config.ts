@@ -129,6 +129,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     .filter(([name]) => SENSITIVE_KEY.test(name))
     .map(([, value]) => value);
 
+  const notify = {
+    webhookUrl: url('NOTIFY_WEBHOOK_URL'),
+    ntfyUrl: url('NOTIFY_NTFY_URL'),
+  };
+
   return {
     host,
     port: int('HEARTHWAY_PORT', 3000, 1, 65535),
@@ -155,11 +160,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     matchGapCeiling: int('MATCH_REQUIRED_GAP_CEILING', 70, 0, 100),
     personaAiAssistEnabled: bool('PERSONA_AI_ASSIST_ENABLED', true),
     sources,
-    notify: {
-      webhookUrl: url('NOTIFY_WEBHOOK_URL'),
-      ntfyUrl: url('NOTIFY_NTFY_URL'),
-    },
+    notify,
     collectionSchedule,
-    secrets: [...new Set([apiKey, ...fileSecrets])].filter(Boolean),
+    // Notification URLs may carry a token.
+    secrets: [
+      ...new Set([apiKey, ...fileSecrets, ...Object.values(notify)]),
+    ].filter(Boolean),
   };
 }

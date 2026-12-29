@@ -346,6 +346,7 @@ export async function start(
     schedules: parseSchedule(config.collectionSchedule),
     logger,
     match,
+    digest: { threshold: config.matchThreshold, ...config.notify },
   });
   server.on('close', () => scheduler.stop());
   return server;

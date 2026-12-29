@@ -105,12 +105,19 @@ value counts as unset.
 | `SOURCE_LINKEDIN_ENABLED` | `false` | `true` turns on LinkedIn collection (guest search, best effort: it can change or block at any time). |
 | `COLLECTION_SCHEDULE` | `0 8,13,18 * * 1-5; 0 12 * * 0,6` | When to collect: 5-field cron expressions separated by `;`, numbers only, in the process time zone. |
 | `PERSONA_AI_ASSIST_ENABLED` | `true` | Read and validated, but no feature uses it yet. |
-| `NOTIFY_WEBHOOK_URL` | empty | **Secret** if the URL holds a token. Read and validated, but notifications are not available yet. |
-| `NOTIFY_NTFY_URL` | empty | Same as above. |
+| `NOTIFY_WEBHOOK_URL` | empty | **Secret** if the URL holds a token. Receives the [job summary](#notifications) as a JSON `POST`. |
+| `NOTIFY_NTFY_URL` | empty | **Secret.** ntfy topic URL; receives the [job summary](#notifications) as text. |
 
 Any `SOURCE_<NAME>_ENABLED` variable must be `true` or `false`; LinkedIn is the
 only source available today. A Docker container runs in UTC unless you set the
 standard `TZ` variable, for example `TZ=Europe/Lisbon`.
+
+### Notifications
+
+After each scheduled collection, Hearthway sends one summary of the jobs first
+found in that run whose score is at least `MATCH_THRESHOLD`: title, company,
+location, score and apply link. Your persona and resume are never included. With
+no such job, nothing is sent. A failed send is logged and not retried.
 
 ### Secrets file
 

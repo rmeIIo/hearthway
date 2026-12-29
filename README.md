@@ -9,7 +9,7 @@ its own**, so keep it on `localhost` or behind an authenticated proxy.
 
 ## Status
 
-Heading towards 1.0. Resume generation, notifications, the AI persona assistant
+Heading towards 1.0. Resume generation, the AI persona assistant
 and a documented public API are **not available yet**.
 
 ## Features
