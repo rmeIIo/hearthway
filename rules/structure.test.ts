@@ -67,3 +67,24 @@ test('the page limit depends on the years since the earliest start', () => {
   vi.setSystemTime(new Date(2027, 0, 15)); // 5 years
   expect([fails(2), fails(3)]).toEqual([false, true]);
 });
+
+test('order and links are style issues, prohibited data is not', () => {
+  const link = { label: 'Site', url: 'https://example.com' };
+  const issues = structure.check(
+    {
+      language: 'en',
+      job: '',
+      sections: ['skills', 'header'],
+      links: Array(5).fill(link),
+      bullets: [
+        { bulletId: 'acme-api', lang: 'en', text: 'Listed CPF 1.', claims: [] },
+      ],
+    },
+    {} as PersonaData,
+  );
+  expect(issues.map((issue) => issue.kind)).toEqual([
+    'style',
+    'style',
+    undefined,
+  ]);
+});

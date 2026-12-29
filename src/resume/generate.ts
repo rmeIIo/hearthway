@@ -60,6 +60,30 @@ const claimsOf = (
     .map((value): Claim => ({ kind: 'tech', value })),
 ];
 
+/** Replaces the stored results of a resume with one row per rule. */
+export function saveValidation(
+  db: DatabaseSync,
+  resumeId: number,
+  issues: Issue[],
+) {
+  db.prepare('DELETE FROM validation_result WHERE resume_id = ?').run(resumeId);
+  const insert = db.prepare(
+    `INSERT INTO validation_result (resume_id, rule_id, passed, detail)
+      VALUES (?, ?, ?, ?)`,
+  );
+  for (const { id } of RULES) {
+    const messages = issues
+      .filter((issue) => issue.rule === id)
+      .map((issue) => issue.message);
+    insert.run(
+      resumeId,
+      id,
+      messages.length ? 0 : 1,
+      messages.length ? JSON.stringify(messages) : null,
+    );
+  }
+}
+
 /**
  * Builds a draft resume for one job from confirmed persona bullets and stores
  * it. The LLM only picks ids: every text is copied from the persona (BR-02).
@@ -179,21 +203,7 @@ export async function generateResume(
           at,
         ).lastInsertRowid,
     );
-    const insert = db.prepare(
-      `INSERT INTO validation_result (resume_id, rule_id, passed, detail)
-        VALUES (?, ?, ?, ?)`,
-    );
-    for (const { id } of RULES) {
-      const messages = validation.issues
-        .filter((issue) => issue.rule === id)
-        .map((issue) => issue.message);
-      insert.run(
-        resumeId,
-        id,
-        messages.length ? 0 : 1,
-        messages.length ? JSON.stringify(messages) : null,
-      );
-    }
+    saveValidation(db, resumeId, validation.issues);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

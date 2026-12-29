@@ -98,6 +98,16 @@ test('gives no PDF to a blocked or unknown resume', async () => {
   expect(existsSync(join(dataDir, 'resumes'))).toBe(false);
 });
 
+test('refuses an old file once the resume is no longer approved', async () => {
+  await start();
+  await post('1');
+  db.prepare("UPDATE resume SET state = 'blocked' WHERE id = 1").run();
+
+  const res = await call('1/pdf');
+  expect(res.status).toBe(409);
+  expect(await res.json()).toEqual({ error: 'not_ready_for_review' });
+});
+
 test('answers 503 without Chromium', async () => {
   await start(null);
   expect((await post('1')).status).toBe(503);

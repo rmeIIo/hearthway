@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { apiFetch, ApiError } from '../api/client';
 import type { Stage } from '../funnel/FunnelPage';
 import { t, type MessageKey } from '../i18n';
+import { ResumeReview } from './ResumeReview';
 
 type Criterion =
   'required_skills' | 'desired_skills' | 'seniority' | 'domain' | 'location';
@@ -176,6 +177,7 @@ export function JobPage() {
       <p className="job-description">{job.description}</p>
       <h2>{t('jobs.list.match')}</h2>
       <Match {...loaded.detail} />
+      <ResumeReview key={id} jobId={id} />
     </>
   );
 }

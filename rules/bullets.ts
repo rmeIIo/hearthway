@@ -41,6 +41,7 @@ export const bullets: Rule = {
               {
                 rule: 'bullet',
                 bulletId,
+                kind: 'style',
                 message: `bullets.${i}.text ${problem}`,
               },
             ]

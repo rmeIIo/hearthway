@@ -21,7 +21,15 @@ async function download(
   id: number,
   res: ServerResponse,
 ) {
-  const row = db.prepare('SELECT pdf_path FROM resume WHERE id = ?').get(id);
+  const row = db
+    .prepare('SELECT pdf_path, state FROM resume WHERE id = ?')
+    .get(id);
+  // BR-17: an old file must not outlive the approval.
+  if (row && row.state !== 'ready for review') {
+    const [status, error] = FAILURES['not-ready'];
+    send(res, status, { error });
+    return;
+  }
   // The path is rebuilt from the id: the stored one breaks if dataDir moves.
   const file = row?.pdf_path
     ? await open(pdfPath(dataDir, id)).catch((error: NodeJS.ErrnoException) => {
