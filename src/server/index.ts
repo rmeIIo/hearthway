@@ -19,9 +19,12 @@ import { handleFunnel } from './funnel-routes.js';
 import { handleJobs, JOB_PATH } from './job-list-routes.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { handleManualJobs } from './manual-job-routes.js';
+import { openApiSpec } from './openapi.js';
 import { createPersonaApi } from './persona-api.js';
 import { createPersonaAssistRoutes } from './persona-assist-routes.js';
+import { handleReprocess, REPROCESS_PATH } from './reprocess-routes.js';
 import { handleResumePdf, RESUME_PDF_PATH } from './resume-pdf-routes.js';
+import { handleResumes, RESUME_ROUTES_PATH } from './resume-routes.js';
 import { handleRuns } from './run-routes.js';
 import { handleSearchProfiles } from './search-profile-routes.js';
 import { serveStatic } from './static.js';
@@ -50,6 +53,7 @@ export function createServer({
   personaAiAssistEnabled = true,
   chromiumPath,
   renderer = createPdfRenderer({ executablePath: chromiumPath, logger }),
+  runNow,
 }: {
   logger?: Logger;
   db?: DatabaseSync;
@@ -64,6 +68,7 @@ export function createServer({
   personaAiAssistEnabled?: boolean;
   chromiumPath?: string;
   renderer?: PdfRenderer | null;
+  runNow?: () => boolean;
 } = {}): http.Server {
   const personaApi = createPersonaApi({ dataDir, logger, db });
   const personaAssist = createPersonaAssistRoutes({
@@ -102,7 +107,9 @@ export function createServer({
     const jobsDb =
       path === '/api/jobs' || JOB_PATH.test(path ?? '') ? db : undefined;
     const runsDb = path === '/api/runs' ? db : undefined;
+    const reprocessDb = path === REPROCESS_PATH ? db : undefined;
     const resumeDb = RESUME_PDF_PATH.test(path ?? '') ? db : undefined;
+    const resumeRoutesDb = RESUME_ROUTES_PATH.test(path ?? '') ? db : undefined;
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.
     const privacy = path === '/api/llm/privacy';
@@ -118,7 +125,9 @@ export function createServer({
         manualDb ||
         jobsDb ||
         runsDb ||
-        resumeDb) &&
+        resumeDb ||
+        reprocessDb ||
+        resumeRoutesDb) &&
       checkHost &&
       !allowed(hostname(req))
     ) {
@@ -128,7 +137,9 @@ export function createServer({
     }
     if (req.method === 'GET' && path === '/api/llm/status') {
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(llm));
+      res.end(
+        JSON.stringify({ ...llm, personaAssist: personaAiAssistEnabled }),
+      );
       return;
     }
     if (privacy && (req.method === 'GET' || req.method === 'POST')) {
@@ -165,6 +176,12 @@ export function createServer({
         if (!res.headersSent) res.writeHead(500);
         res.end();
       }
+      return;
+    }
+    // No Host check: the spec holds no secret or personal data.
+    if (req.method === 'GET' && path === '/api/openapi.json') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(openApiSpec));
       return;
     }
     if (persona) {
@@ -205,7 +222,25 @@ export function createServer({
     }
     if (runsDb) {
       try {
-        if (handleRuns(runsDb, req, res)) return;
+        if (handleRuns(runsDb, req, res, runNow)) return;
+      } catch (error) {
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+        return;
+      }
+    }
+    if (reprocessDb) {
+      try {
+        const handled = await handleReprocess(
+          reprocessDb,
+          dataDir,
+          llmConfig,
+          match,
+          req,
+          res,
+        );
+        if (handled) return;
       } catch (error) {
         logger?.error('http.request_failed', { error: String(error) });
         if (!res.headersSent) res.writeHead(500);
@@ -216,6 +251,17 @@ export function createServer({
     if (resumeDb) {
       try {
         if (await handleResumePdf(resumeDb, dataDir, renderer, req, res))
+          return;
+      } catch (error) {
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+        return;
+      }
+    }
+    if (resumeRoutesDb) {
+      try {
+        if (await handleResumes(resumeRoutesDb, dataDir, match, req, res))
           return;
       } catch (error) {
         logger?.error('http.request_failed', { error: String(error) });
@@ -323,6 +369,8 @@ export async function start(
     match,
     personaAiAssistEnabled: config.personaAiAssistEnabled,
     chromiumPath: config.chromiumPath,
+    // Only called per request, after `scheduler` below exists.
+    runNow: () => scheduler.runNow(),
   });
   try {
     server.listen(port, host);

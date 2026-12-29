@@ -21,7 +21,7 @@ const allowed = new Set([
 // Reviewed exceptions, all development-only. None is copyleft except axe-core
 // (MPL-2.0, file-level), pulled in unmodified by eslint-plugin-jsx-a11y.
 const excludePackages =
-  'argparse@2.0.1;axe-core@4.14.1;caniuse-lite;spdx-exceptions@2.5.0;spdx-ranges@2.1.1';
+  'argparse@2.0.1;argparse@3.0.5;axe-core@4.14.1;caniuse-lite;spdx-exceptions@2.5.0;spdx-ranges@2.1.1';
 
 // AND needs both sides, OR needs one, "WITH <exception>" is not on the list.
 const satisfies = (node) => {

@@ -4,6 +4,8 @@ import { ApiError, apiFetch } from '../api/client';
 import { Alert } from '../forms/Alert';
 import { TextField } from '../forms/TextField';
 import { t, type MessageKey } from '../i18n';
+import { mergeDraft } from './assist';
+import { AssistPanel, type LlmStatus } from './AssistPanel';
 import {
   fromExperience,
   renameBulletIn,
@@ -32,7 +34,7 @@ type Saved = { data: PersonaData; personaVersion: string };
 type Errors = Record<string, string>;
 
 // Numbers and comma-separated lists stay as typed text until the save.
-interface Draft {
+export interface Draft {
   name: string;
   headline: string;
   contact: Record<(typeof CONTACT)[number], string>;
@@ -160,12 +162,18 @@ export function PersonaPage() {
   const [draft, setDraft] = useState<Draft>();
   const [status, setStatus] = useState<MessageKey>();
   const [errors, setErrors] = useState<Errors>({});
+  const [llm, setLlm] = useState<LlmStatus>();
   const saving = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const addLink = useRef<HTMLButtonElement>(null);
   const addSkill = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    apiFetch<LlmStatus>('/llm/status').then(
+      setLlm,
+      // Unknown: the draft route still refuses when unavailable.
+      () => setLlm({ configured: true, personaAssist: true }),
+    );
     apiFetch<Saved>('/persona').then(
       ({ data }) => setDraft(fromData(data)),
       (error: unknown) => {
@@ -288,6 +296,17 @@ export function PersonaPage() {
         {t('persona.example.load')}
       </button>
       {status === 'persona.empty' && <p>{t(status)}</p>}
+      {llm && (
+        <AssistPanel
+          status={llm}
+          onDraft={(assisted) => {
+            // Merged into what is on screen now, typed while waiting included.
+            setDraft((current) => current && mergeDraft(current, assisted));
+            setStatus('persona.assist.added');
+          }}
+        />
+      )}
+      {status === 'persona.assist.added' && <p role="status">{t(status)}</p>}
       <form
         ref={form}
         aria-label={t('page.persona.title')}

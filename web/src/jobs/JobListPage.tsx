@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { apiFetch } from '../api/client';
+import {
+  apiFetch,
+  getReprocessEstimate,
+  type ReprocessEstimate,
+} from '../api/client';
 import type { Stage } from '../funnel/FunnelPage';
 import { t } from '../i18n';
+import { ReprocessDialog } from './ReprocessDialog';
 
 interface Job {
   id: number;
@@ -28,7 +33,23 @@ export function JobListPage() {
   const [params, setParams] = useSearchParams();
   const [list, setList] = useState<JobList>();
   const [failed, setFailed] = useState(false);
+  const [estimate, setEstimate] = useState<ReprocessEstimate>();
+  const [reprocessing, setReprocessing] = useState(false);
+  // Bumped when the reprocess dialog closes, to fetch scores and count again.
+  const [version, setVersion] = useState(0);
   const query = params.toString();
+
+  useEffect(() => {
+    let current = true;
+    getReprocessEstimate().then(
+      (next) => current && setEstimate(next),
+      // The notice is optional: the list works without it.
+      () => current && setEstimate(undefined),
+    );
+    return () => {
+      current = false;
+    };
+  }, [version]);
 
   useEffect(() => {
     // A slow answer to an earlier filter must not replace the current one.
@@ -48,7 +69,7 @@ export function JobListPage() {
     return () => {
       current = false;
     };
-  }, [query]);
+  }, [query, version]);
 
   const filter = (
     name: 'stage' | 'source',
@@ -84,6 +105,27 @@ export function JobListPage() {
         <p className="error" role="alert">
           {t('jobs.list.error')}
         </p>
+      )}
+      {estimate?.configured && estimate.calls > 0 && (
+        <div className="actions outdated">
+          <p>
+            {estimate.calls === 1
+              ? t('reprocess.outdated.one')
+              : t('reprocess.outdated').replace('{n}', String(estimate.calls))}
+          </p>
+          <button type="button" onClick={() => setReprocessing(true)}>
+            {t('reprocess.open')}
+          </button>
+        </div>
+      )}
+      {reprocessing && estimate && (
+        <ReprocessDialog
+          initial={estimate}
+          onClose={() => {
+            setReprocessing(false);
+            setVersion((v) => v + 1);
+          }}
+        />
       )}
       {list && (
         <>

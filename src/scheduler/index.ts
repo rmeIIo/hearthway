@@ -6,7 +6,7 @@ import { selectDigest, sendDigest } from '../notify/digest.js';
 import type { Logger } from '../server/logger.js';
 import { scheduleMatches, type CronSchedule } from './cron.js';
 
-/** Runs the collection on the minutes matched by the schedules. */
+/** Runs the collection on the scheduled minutes, or on demand. */
 export function startScheduler({
   db,
   dataDir,
@@ -29,7 +29,7 @@ export function startScheduler({
   tickMs?: number;
   match?: MatchSettings;
   digest?: { threshold: number; webhookUrl: string; ntfyUrl: string };
-}): { stop(): void } {
+}): { stop(): void; runNow(): boolean } {
   const enabled = (id: string) => sources[id] === true;
   const sync = db.prepare(
     `INSERT INTO source (id, kind, enabled, min_interval_seconds)
@@ -58,39 +58,51 @@ export function startScheduler({
   // may run it again.
   let lastMinute: number | undefined;
 
-  async function tick() {
+  /** Starts a run in the background; false when one is already going. */
+  function collect(trigger: 'cron' | 'manual'): boolean {
+    if (running) return false;
+    running = true;
+    void (async () => {
+      try {
+        const { runId, summary } = await runCollection(db, {
+          trigger,
+          dataDir,
+          connectors: active,
+          now,
+          match,
+        });
+        logger.info('collection.finished', {
+          error: summary.error,
+          sources: summary.sources.map((source) => ({
+            source_id: source.source_id,
+            status: source.status,
+            found: source.found,
+            new: source.new,
+            skipped: source.skipped,
+          })),
+        });
+        await notify(runId);
+      } catch (error) {
+        logger.error('collection.failed', { error: String(error) });
+      } finally {
+        running = false;
+      }
+    })();
+    return true;
+  }
+
+  function tick() {
     const date = now();
     const minute = Math.floor(date.getTime() / 60_000);
     if (running || minute === lastMinute) return;
     if (!scheduleMatches(schedules, date)) return;
     lastMinute = minute;
-    running = true;
-    try {
-      const { runId, summary } = await runCollection(db, {
-        trigger: 'cron',
-        dataDir,
-        connectors: active,
-        now,
-        match,
-      });
-      logger.info('collection.finished', {
-        error: summary.error,
-        sources: summary.sources.map((source) => ({
-          source_id: source.source_id,
-          status: source.status,
-          found: source.found,
-          new: source.new,
-          skipped: source.skipped,
-        })),
-      });
-      await notify(runId);
-    } catch (error) {
-      logger.error('collection.failed', { error: String(error) });
-    } finally {
-      running = false;
-    }
+    collect('cron');
   }
 
-  const timer = setInterval(() => void tick(), tickMs).unref();
-  return { stop: () => clearInterval(timer) };
+  const timer = setInterval(tick, tickMs).unref();
+  return {
+    stop: () => clearInterval(timer),
+    runNow: () => collect('manual'),
+  };
 }

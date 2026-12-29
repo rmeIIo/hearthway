@@ -163,4 +163,10 @@ export const migrations: Migration[] = [
     name: 'job_missed_runs',
     sql: 'ALTER TABLE job ADD COLUMN missed_runs INTEGER NOT NULL DEFAULT 0;',
   },
+  {
+    version: 7,
+    name: 'resume_style_accepted',
+    sql: `ALTER TABLE resume ADD COLUMN style_accepted INTEGER NOT NULL DEFAULT 0
+      CHECK (style_accepted IN (0, 1));`,
+  },
 ];

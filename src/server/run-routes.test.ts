@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
 import { createServer } from './index.js';
@@ -144,8 +144,40 @@ test.each(['0', 'abc', '201', '1.5', ''])('refuses limit=%s', async (limit) => {
   });
 });
 
+const post = async (runNow?: () => boolean, type = 'application/json') => {
+  const other = createServer({ db, runNow });
+  other.listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  const { port } = other.address() as AddressInfo;
+  const res = await fetch(`http://127.0.0.1:${port}/api/runs`, {
+    method: 'POST',
+    headers: { 'content-type': type },
+    body: '{}',
+  });
+  const result = { status: res.status, body: await res.json() };
+  other.close();
+  return result;
+};
+
+test.each([
+  [true, 202, { started: true }],
+  [false, 409, { error: 'already_running' }],
+])('POST with runNow() %s answers %i', async (started, status, body) => {
+  expect(await post(() => started)).toEqual({ status, body });
+});
+
+test('POST without JSON answers 415 and starts nothing', async () => {
+  const runNow = vi.fn(() => true);
+  expect((await post(runNow, 'text/plain')).status).toBe(415);
+  expect(runNow).not.toHaveBeenCalled();
+});
+
+test('POST without a scheduler answers 503', async () => {
+  expect((await post()).status).toBe(503);
+});
+
 test('leaves other methods alone', () => {
-  const req = { url: '/api/runs', method: 'POST' } as IncomingMessage;
+  const req = { url: '/api/runs', method: 'DELETE' } as IncomingMessage;
   expect(handleRuns(db, req, {} as ServerResponse)).toBe(false);
 });
 

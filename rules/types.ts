@@ -25,6 +25,8 @@ export interface Issue {
   bulletId?: string;
   /** Names the field path, never the value: errors must not leak data. */
   message: string;
+  /** Absent means fact: only style issues can be accepted by the person. */
+  kind?: 'style' | 'fact';
 }
 
 export interface Rule {

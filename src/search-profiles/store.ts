@@ -4,7 +4,7 @@ import { LEVELS } from '../prefilter/levels.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
-const schema = z.strictObject({
+export const searchProfileSchema = z.strictObject({
   keyword: text(200),
   location: z.string().trim().max(200).nullable().optional(),
   experience_levels: z
@@ -16,7 +16,7 @@ const schema = z.strictObject({
   enabled: z.boolean().optional(),
 });
 
-export type SearchProfileInput = z.infer<typeof schema>;
+export type SearchProfileInput = z.infer<typeof searchProfileSchema>;
 export type SearchProfilePatch = Partial<SearchProfileInput>;
 export type SearchProfile = Required<SearchProfileInput> & { id: number };
 
@@ -40,7 +40,9 @@ export function validateSearchProfile(
   input: unknown,
   { partial }: { partial: boolean },
 ): Validation<SearchProfilePatch> {
-  const result = (partial ? schema.partial() : schema).safeParse(input);
+  const result = (
+    partial ? searchProfileSchema.partial() : searchProfileSchema
+  ).safeParse(input);
   if (!result.success) {
     const fields = result.error.issues.flatMap((issue) =>
       issue.code === 'unrecognized_keys'

@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { transition } from '../funnel/stages.js';
 import { LlmConsentError, type LlmClient } from '../llm/client.js';
 import { personaForPrompt } from '../persona/context.js';
-import { loadPersona } from '../persona/load.js';
+import { loadPersona, type LoadedPersona } from '../persona/load.js';
 import { buildMatchPrompt, PROMPT_VERSION } from './prompt.js';
 import { MatchResultSchema, type MatchResult } from './schema.js';
 import { finalScore } from './score.js';
@@ -81,7 +81,8 @@ export async function matchJob(
     return { status: 'skipped', reason: 'not-new' };
   }
   if (!llm) return { status: 'skipped', reason: 'no-provider' };
-  const { data, personaVersion } = await loadPersona(join(dataDir, 'persona'));
+  const persona = await loadPersona(join(dataDir, 'persona'));
+  const { personaVersion } = persona;
 
   // ponytail: match insert and stage change are two writes; a crash between
   // them is repaired by the cache hit on the next run.
@@ -108,13 +109,42 @@ export async function matchJob(
     return { status: 'reused', score };
   }
 
+  const outcome = await scoreJob(
+    db,
+    job,
+    { llm, model, gapCeiling, describe, now },
+    persona,
+  );
+  if (outcome.status === 'matched') triage(outcome.score);
+  return outcome;
+}
+
+/**
+ * One LLM call that stores a fresh match for the job. Never touches the job
+ * stage; the caller decides which jobs to score.
+ */
+export async function scoreJob(
+  db: DatabaseSync,
+  job: MatchJob,
+  {
+    llm,
+    model,
+    gapCeiling,
+    describe,
+    now = () => new Date(),
+  }: Omit<MatchDeps, 'dataDir' | 'llm'> & { llm: LlmClient },
+  { data, personaVersion }: LoadedPersona,
+): Promise<
+  | { status: 'matched'; score: number }
+  | { status: 'skipped'; reason: 'no-description' | 'no-consent' }
+> {
   let { description } = job;
   if (!description?.trim() && describe) {
     description = await describe(job);
     if (description?.trim()) {
       db.prepare('UPDATE job SET description = ? WHERE id = ?').run(
         description,
-        jobId,
+        job.id,
       );
     }
   }
@@ -150,7 +180,7 @@ export async function matchJob(
       gaps_json, model, prompt_version, created_at, stale)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
   ).run(
-    jobId,
+    job.id,
     personaVersion,
     score,
     JSON.stringify(breakdown),
@@ -159,6 +189,5 @@ export async function matchJob(
     PROMPT_VERSION,
     at,
   );
-  triage(score);
   return { status: 'matched', score };
 }

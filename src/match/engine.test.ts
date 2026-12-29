@@ -161,6 +161,15 @@ describe('matchJob', () => {
     expect(prompts).toEqual([]);
   });
 
+  test('never rescores a triaged job with a stale match', async () => {
+    const id = insertJob();
+    await match(id);
+    markStale(db, 'other');
+
+    expect(await match(id)).toEqual({ status: 'skipped', reason: 'not-new' });
+    expect(prompts).toHaveLength(1);
+  });
+
   test('skips without a provider', async () => {
     const id = insertJob();
 
