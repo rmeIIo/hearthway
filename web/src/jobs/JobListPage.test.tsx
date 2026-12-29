@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi, type Mock } from 'vitest';
 import { t } from '../i18n';
 import { JobListPage } from './JobListPage';
 
@@ -31,12 +31,25 @@ const list = (jobs: object[]) =>
     jobs,
   });
 
+/** `fetch` sees only the list requests; the estimate is answered apart. */
 function stub(...responses: Response[]) {
   const fetch = vi.fn();
   for (const response of responses) fetch.mockResolvedValueOnce(response);
-  vi.stubGlobal('fetch', fetch);
+  estimateFetch = vi.fn<typeof globalThis.fetch>(async () =>
+    Response.json({
+      calls: 12,
+      remaining: 20,
+      consent: true,
+      configured: true,
+    }),
+  );
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    url === '/api/matches/reprocess' ? estimateFetch(url, init) : fetch(url),
+  );
   return fetch;
 }
+
+let estimateFetch: Mock<typeof globalThis.fetch>;
 
 function Search() {
   return <output>{useLocation().search}</output>;
@@ -120,4 +133,18 @@ test('shows an error when the request fails', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe(
     t('jobs.list.error'),
   );
+});
+
+test('shows the outdated matches and posts nothing on load', async () => {
+  stub(list([job(1, 'Dev', 50)]));
+  open();
+  await screen.findByRole('table');
+
+  await screen.findByText('12 matches outdated');
+  await userEvent.click(
+    screen.getByRole('button', { name: t('reprocess.open') }),
+  );
+
+  expect(estimateFetch).toHaveBeenCalledTimes(1);
+  expect(estimateFetch.mock.calls[0]![1]?.method).toBeUndefined();
 });

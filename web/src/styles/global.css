@@ -496,6 +496,11 @@ fieldset > button {
   width: 16rem;
 }
 
+.outdated {
+  align-items: center;
+  margin-bottom: 24px;
+}
+
 .table-scroll {
   overflow-x: auto;
 }
