@@ -5,8 +5,22 @@ or [Node](#node). Then follow [First run](#first-run).
 
 Hearthway has **no login**. Both setups below are reachable only from the same
 machine. To reach it from elsewhere, put an authenticated proxy in front, for
-example with the [Traefik and Tinyauth recipe](recipes/tinyauth.md). Umbrel
-package testers: see the [Umbrel notes](../umbrel/hearthway/README.md).
+example with the [Traefik and Tinyauth recipe](recipes/tinyauth.md). On an
+Umbrel device, install from the [Umbrel community app store](#umbrel) instead.
+
+## Umbrel
+
+1. In umbrelOS, open the **App Store**, then its menu, and choose
+   **Community App Stores**.
+2. Paste `https://github.com/rmeIIo/hearthway-umbrel-store` and click **Add**.
+3. Open the Hearthway store and install Hearthway.
+
+The app sits behind your Umbrel login, and umbrelOS offers each new release as an
+app update. Uninstalling deletes the app data. The package passes no LLM or
+source settings to the app, so match scoring and LinkedIn collection are off.
+
+The [Umbrel notes](../umbrel/hearthway/README.md) cover releases, failures and
+development mode.
 
 ## Docker Compose
 
