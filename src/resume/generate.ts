@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { RULES, validateDraft } from '../../rules/index.js';
 import { SECTION_ORDER } from '../../rules/structure.js';
-import type { Claim, ResumeDraft } from '../../rules/types.js';
+import type { Claim, Issue, ResumeDraft } from '../../rules/types.js';
 import { LlmConsentError, type LlmClient } from '../llm/client.js';
 import { loadPersona } from '../persona/load.js';
 import { buildResumePrompt, RESUME_PROMPT_VERSION } from './prompt.js';
@@ -45,6 +45,8 @@ export interface ResumeDeps {
   dataDir: string;
   llm: LlmClient | null;
   model: string;
+  /** Issues of a rejected draft, sent back to the LLM on a retry. */
+  feedback?: Issue[];
   now?: () => Date;
 }
 
@@ -66,7 +68,7 @@ const claimsOf = (
 export async function generateResume(
   db: DatabaseSync,
   jobId: number,
-  { dataDir, llm, model, now = () => new Date() }: ResumeDeps,
+  { dataDir, llm, model, feedback, now = () => new Date() }: ResumeDeps,
 ): Promise<ResumeOutcome> {
   const job = db
     .prepare('SELECT title, description, lang FROM job WHERE id = ?')
@@ -112,7 +114,7 @@ export async function generateResume(
   try {
     selection = await llm.complete({
       purpose: 'resume',
-      ...buildResumePrompt({ title, description }, ranked),
+      ...buildResumePrompt({ title, description }, ranked, feedback),
       schema: SelectionSchema,
     });
   } catch (error) {
