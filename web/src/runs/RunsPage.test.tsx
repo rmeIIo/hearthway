@@ -94,3 +94,55 @@ test('shows an alert when the request fails', async () => {
     t('runs.loadError'),
   );
 });
+
+const button = () =>
+  screen.getByRole<HTMLButtonElement>('button', { name: t('runs.runNow') });
+
+const list = (...runs: object[]) => Response.json({ runs, by_source: [] });
+
+test('starts a run and reloads the list', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(list())
+    .mockResolvedValueOnce(Response.json({ started: true }, { status: 202 }))
+    .mockResolvedValueOnce(list(run(1, { finished_at: null })));
+  vi.stubGlobal('fetch', fetch);
+  render(<RunsPage />);
+  await screen.findByText(t('runs.empty'));
+
+  await userEvent.click(button());
+
+  await screen.findByRole('cell', { name: t('runs.running') });
+  expect(fetch.mock.calls[1]).toMatchObject([
+    '/api/runs',
+    { method: 'POST', body: '{}' },
+  ]);
+  expect(button().disabled).toBe(true);
+});
+
+test.each([
+  [409, 'runs.alreadyRunning'],
+  [500, 'runs.startError'],
+] as const)('POST answering %i shows %s', async (status, key) => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(list())
+      .mockResolvedValueOnce(new Response(null, { status }))
+      .mockResolvedValueOnce(list()),
+  );
+  render(<RunsPage />);
+  await screen.findByText(t('runs.empty'));
+
+  await userEvent.click(button());
+
+  expect((await screen.findByRole('alert')).textContent).toBe(t(key));
+  expect(button().disabled).toBe(false);
+});
+
+test('an interrupted run does not disable the button', async () => {
+  open(list(run(1, { finished_at: null, interrupted: true })));
+  await screen.findByRole('table', { name: t('runs.bySource') });
+  expect(button().disabled).toBe(false);
+});

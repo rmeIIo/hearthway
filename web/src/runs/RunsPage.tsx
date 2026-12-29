@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ApiError } from '../api/client';
 import { Alert } from '../forms/Alert';
 import { t, type MessageKey } from '../i18n';
 import {
@@ -6,6 +7,7 @@ import {
   type RunRow,
   type RunSource,
   type RunsResponse,
+  startRun,
 } from './api';
 
 const date = (iso: string) => new Date(iso).toLocaleString();
@@ -57,13 +59,57 @@ export function RunsPage() {
   const [data, setData] = useState<RunsResponse>();
   const [failed, setFailed] = useState(false);
 
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<MessageKey>();
+
+  const load = () =>
+    listRuns().then(
+      (response) => {
+        setData(response);
+        setFailed(false);
+      },
+      () => setFailed(true),
+    );
+
+  // An interrupted run never finishes: it must not lock the button.
+  const latest = data?.runs[0];
+  const running = latest?.finished_at === null && !latest.interrupted;
+
   useEffect(() => {
-    listRuns().then(setData, () => setFailed(true));
+    void load();
   }, []);
+
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, [running]);
+
+  async function runNow() {
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      await startRun();
+      setMessage('runs.started');
+    } catch (error) {
+      const conflict = error instanceof ApiError && error.status === 409;
+      setMessage(conflict ? 'runs.alreadyRunning' : 'runs.startError');
+    }
+    await load();
+    setBusy(false);
+  }
 
   return (
     <>
       <h1>{t('page.runs.title')}</h1>
+      <button type="button" disabled={busy || running} onClick={runNow}>
+        {t('runs.runNow')}
+      </button>
+      {message === 'runs.started' ? (
+        <p role="status">{t(message)}</p>
+      ) : (
+        <Alert message={message && t(message)} />
+      )}
       <Alert message={failed ? t('runs.loadError') : undefined} />
       {!data ? (
         !failed && <p>{t('runs.loading')}</p>

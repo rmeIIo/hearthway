@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { openDatabase } from '../db/open.js';
 import { createServer, start } from './index.js';
 import { createLogger } from './logger.js';
 
@@ -99,6 +100,37 @@ test('POST /api/persona/draft with a foreign Host returns 403', async () => {
     ).end();
   });
   expect(status).toBe(403);
+});
+
+test('POST /api/runs with a foreign Host returns 403', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hw-runs-host-'));
+  const db = openDatabase(root);
+  const runNow = vi.fn(() => true);
+  const runsServer = createServer({ db, runNow });
+  runsServer.listen(0, '127.0.0.1');
+  await once(runsServer, 'listening');
+  const { port } = runsServer.address() as AddressInfo;
+
+  const status = await new Promise((done) => {
+    request(
+      `http://127.0.0.1:${port}/api/runs`,
+      {
+        method: 'POST',
+        headers: { host: 'evil.test', 'content-type': 'application/json' },
+      },
+      (res) => {
+        res.resume();
+        done(res.statusCode);
+      },
+    ).end('{}');
+  });
+  expect(status).toBe(403);
+  expect(runNow).not.toHaveBeenCalled();
+
+  runsServer.close();
+  await once(runsServer, 'close');
+  db.close();
+  rmSync(root, { recursive: true, force: true });
 });
 
 test('logs each request without query string or headers', async () => {

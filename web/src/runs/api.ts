@@ -38,3 +38,6 @@ export interface RunsResponse {
 }
 
 export const listRuns = () => apiFetch<RunsResponse>('/runs');
+
+export const startRun = () =>
+  apiFetch<{ started: true }>('/runs', { method: 'POST', body: '{}' });

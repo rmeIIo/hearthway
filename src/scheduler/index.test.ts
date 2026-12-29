@@ -27,6 +27,7 @@ let dataDir: string;
 let db: DatabaseSync;
 let clock: Date;
 let stop: () => void;
+let runNow: () => boolean;
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 beforeEach(() => {
@@ -63,7 +64,7 @@ const start = (
     Pick<Parameters<typeof startScheduler>[0], 'match' | 'digest'>
   > = {},
 ) => {
-  ({ stop } = startScheduler({
+  ({ stop, runNow } = startScheduler({
     db,
     dataDir,
     connectors: [{ ...fake, collect }],
@@ -208,4 +209,35 @@ test('logs a failed run without throwing', async () => {
       expect.anything(),
     ),
   );
+});
+
+test('runNow records a manual run and refuses a second one', async () => {
+  let release = () => {};
+  start(
+    () =>
+      new Promise<JobCandidate[]>((resolve) => {
+        release = () => resolve([]);
+      }),
+  );
+  clock = at(5, 8);
+
+  expect(runNow()).toBe(true);
+  expect(runNow()).toBe(false);
+  await vi.waitFor(() =>
+    expect(db.prepare('SELECT * FROM source_call').all()).toHaveLength(1),
+  );
+  expect(runs()).toMatchObject([{ trigger: 'manual' }]);
+  release();
+  await finished(1);
+});
+
+test('a manual run does not use up the scheduled minute', async () => {
+  start(async () => []);
+  clock = at(5, 8);
+  runNow();
+  await finished(1);
+  tick(at(5, 8));
+  await finished(2);
+
+  expect(runs()).toMatchObject([{ trigger: 'manual' }, { trigger: 'cron' }]);
 });
