@@ -78,10 +78,18 @@ const invalid = (file: string, path: string, message: string) =>
     { status: 422 },
   );
 
+let llm = { configured: true, personaAssist: true };
+afterEach(() => (llm = { configured: true, personaAssist: true }));
+
+// The status request is answered apart, so it is not among the mock's calls.
 function stub(...responses: Response[]) {
   const fetch = vi.fn();
   for (const response of responses) fetch.mockResolvedValueOnce(response);
-  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+    url === '/api/llm/status'
+      ? Promise.resolve(Response.json(llm))
+      : fetch(url, init),
+  );
   return fetch;
 }
 
@@ -391,4 +399,147 @@ test('a failed example load alerts and keeps the form', async () => {
     t('persona.example.error'),
   );
   expect(input(t('persona.name')).value).toBe('Ada Example edited');
+});
+
+const drafted = () =>
+  Response.json({
+    draft: {
+      contact: { phone: '123' },
+      experiences: [
+        {
+          slug: 'globex-2020-01',
+          company: 'Globex',
+          role: { en: 'Developer' },
+          period: { start: '2020-01', end: '2021-01' },
+          bullets: ['globex-1', 'globex-2'].map((id) => ({
+            id,
+            tags: [],
+            text: { en: id },
+            metric: 'PENDING',
+            origin: 'ai',
+            confirmed: false,
+          })),
+        },
+      ],
+      skills: [],
+    },
+  });
+const consentRequired = () =>
+  Response.json(
+    {
+      error: 'privacy_notice_required',
+      notice: {
+        provider: 'http://llm.test',
+        model: 'm1',
+        system: 'system prompt',
+        user: 'masked text',
+      },
+    },
+    { status: 409 },
+  );
+
+async function generate() {
+  await type(t('persona.assist.text'), 'old resume');
+  await click(t('persona.assist.generate'));
+}
+
+test.each([
+  [{ configured: false, personaAssist: true }, 'noProvider'],
+  [{ configured: true, personaAssist: false }, 'disabled'],
+] as const)('shows the assistant unavailable for %o', async (state, key) => {
+  llm = state;
+  const fetch = stub(loaded());
+  await open();
+
+  await screen.findByText(t(`persona.assist.${key}`));
+  expect(input(t('persona.assist.text')).disabled).toBe(true);
+  expect(
+    screen.getByRole<HTMLButtonElement>('button', {
+      name: t('persona.assist.generate'),
+    }).disabled,
+  ).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('adds the draft for review and saves without the discarded item', async () => {
+  const fetch = stub(loaded(), drafted(), loaded());
+  await open();
+
+  await generate();
+
+  await screen.findByText(t('persona.assist.added'));
+  expect(sent(fetch)).toEqual({
+    url: '/api/persona/draft',
+    method: 'POST',
+    body: { text: 'old resume' },
+  });
+  expect(input(`${t('persona.bullet.origin')} 2.1`).value).toBe('ai');
+  expect(input(`${t('persona.bullet.confirmed')} 2.1`).checked).toBe(false);
+
+  await click(`${t('persona.bullet.remove')} 2.2`);
+  await save();
+
+  await screen.findByText(t('persona.saved'));
+  const body = JSON.parse(fetch.mock.calls[2]![1].body);
+  expect(body.persona.contact.phone).toBe('123');
+  expect(body.experiences[1].bullets).toEqual([
+    expect.objectContaining({
+      id: 'globex-1',
+      origin: 'ai',
+      confirmed: false,
+    }),
+  ]);
+});
+
+test('accepting the privacy notice records it and generates again', async () => {
+  const fetch = stub(
+    loaded(),
+    consentRequired(),
+    new Response(null, { status: 204 }),
+    drafted(),
+  );
+  await open();
+  await generate();
+  await screen.findByText('masked text');
+
+  await click(t('privacy.accept'));
+
+  await screen.findByText(t('persona.assist.added'));
+  expect(fetch.mock.calls.slice(1).map(([url]) => url)).toEqual([
+    '/api/persona/draft',
+    '/api/llm/privacy',
+    '/api/persona/draft',
+  ]);
+});
+
+test('cancelling the privacy notice leaves the form as it was', async () => {
+  const fetch = stub(loaded(), consentRequired());
+  await open();
+  await generate();
+  await screen.findByText('masked text');
+
+  await click(t('privacy.cancel'));
+
+  expect(screen.queryByText('masked text')).toBeNull();
+  expect(
+    screen.queryByLabelText(`${t('persona.experience.company')} 2`),
+  ).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  [413, 'text_too_large', 'tooLarge'],
+  [422, 'llm_output_invalid', 'output'],
+  [429, 'llm_limit_reached', 'limit'],
+  [500, 'internal_error', 'generate'],
+] as const)('shows a %i and keeps the text', async (status, error, key) => {
+  stub(loaded(), Response.json({ error }, { status }));
+  await open();
+
+  await generate();
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    t(`persona.assist.error.${key}`),
+  );
+  expect(input(t('persona.assist.text')).value).toBe('old resume');
 });

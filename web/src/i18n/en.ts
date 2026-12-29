@@ -218,6 +218,21 @@ export const en = {
     'Replace the form with the fictional example? Nothing is saved until you press Save.',
   'persona.example.loaded': 'Example loaded. Review it and save.',
   'persona.example.error': 'Could not load the example.',
+  'persona.assist.title': 'Draft with the assistant',
+  'persona.assist.text': 'Old resume or other text',
+  'persona.assist.placeholder': 'Paste a resume or notes about your work',
+  'persona.assist.generate': 'Generate draft',
+  'persona.assist.added': 'Draft added: review each item',
+  'persona.assist.noProvider':
+    'Assistant unavailable: set LLM_BASE_URL and LLM_MODEL, then restart the server.',
+  'persona.assist.disabled':
+    'Assistant unavailable: PERSONA_AI_ASSIST_ENABLED is false. Change it and restart the server.',
+  'persona.assist.error.tooLarge': 'The text is too long.',
+  'persona.assist.error.output': 'The LLM answer could not be used. Try again.',
+  'persona.assist.error.persona':
+    'Fix the saved persona before generating a draft.',
+  'persona.assist.error.limit': 'The daily LLM call limit was reached.',
+  'persona.assist.error.generate': 'Could not generate the draft.',
   'privacy.title': 'Privacy notice',
   'privacy.intro':
     'The text below will be sent to this LLM provider. Nothing is sent until you confirm.',
