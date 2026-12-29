@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runCollection } from '../collection/pipeline.js';
 import type { Connector } from '../connectors/types.js';
 import type { MatchSettings } from '../match/engine.js';
+import { selectDigest, sendDigest } from '../notify/digest.js';
 import type { Logger } from '../server/logger.js';
 import { scheduleMatches, type CronSchedule } from './cron.js';
 
@@ -16,6 +17,7 @@ export function startScheduler({
   now = () => new Date(),
   tickMs = 30_000,
   match,
+  digest,
 }: {
   db: DatabaseSync;
   dataDir: string;
@@ -26,6 +28,7 @@ export function startScheduler({
   now?: () => Date;
   tickMs?: number;
   match?: MatchSettings;
+  digest?: { threshold: number; webhookUrl: string; ntfyUrl: string };
 }): { stop(): void } {
   const enabled = (id: string) => sources[id] === true;
   const sync = db.prepare(
@@ -40,6 +43,16 @@ export function startScheduler({
   }
   const active = connectors.filter(({ id }) => enabled(id));
 
+  async function notify(runId: number) {
+    if (!digest?.webhookUrl && !digest?.ntfyUrl) return;
+    try {
+      const jobs = selectDigest(db, runId, digest.threshold);
+      await sendDigest(jobs, digest, { logger });
+    } catch (error) {
+      logger.error('digest.failed', { error: String(error) });
+    }
+  }
+
   let running = false;
   // ponytail: in memory and without catch-up; a restart within the same minute
   // may run it again.
@@ -53,7 +66,7 @@ export function startScheduler({
     lastMinute = minute;
     running = true;
     try {
-      const { summary } = await runCollection(db, {
+      const { runId, summary } = await runCollection(db, {
         trigger: 'cron',
         dataDir,
         connectors: active,
@@ -70,6 +83,7 @@ export function startScheduler({
           skipped: source.skipped,
         })),
       });
+      await notify(runId);
     } catch (error) {
       logger.error('collection.failed', { error: String(error) });
     } finally {

@@ -10,13 +10,14 @@ job sites.
 
 ## What leaves your machine
 
-The app makes outgoing requests in three cases only.
+The app makes outgoing requests in four cases only.
 
 | When | Sent to | What is sent |
 |---|---|---|
 | A job is scored, after you [accept](#consent) | Your LLM provider (`LLM_BASE_URL`) | The model name, your API key if set, the scoring instructions, your persona and the job. |
 | Scheduled collection, if you [turned a source on](sources.md) | The job source (LinkedIn) | The keyword, location and remote option of your search profile. |
 | You ask it to read a job URL you pasted | The site in that URL | A request for that page. |
+| A scheduled collection finds jobs above the threshold, if you set a [notification URL](install.md#notifications) | Your webhook or ntfy server | Each job's title, company, location, score and apply link. The webhook also gets the threshold and the job's local ID. |
 
 As with any web request, the other side also sees your IP address. Requests for
 job pages identify themselves as `hearthway-connector`.
