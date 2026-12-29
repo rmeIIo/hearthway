@@ -9,6 +9,12 @@ const CONTACT_KINDS: Record<keyof Persona['contact'], Kind> = {
   documents: 'DOC',
 };
 
+// Phone separators, including the no-break spaces and the dashes (U+2011, en
+// dash, minus) that text pasted from PDF or Word brings.
+const SEP = String.raw`\p{Zs}\t.\p{Pd}\u2212`;
+const DASH = String.raw`[\p{Pd}\u2212]`;
+const phone = (source: string) => new RegExp(source, 'gu');
+
 // ponytail: regex only, so a street without its prefix or a document without
 // punctuation or label gets through unless it is already in `contact`.
 // Order matters: the more specific formats go first.
@@ -26,18 +32,22 @@ const PATTERNS: [Kind, RegExp][] = [
   // Brazilian, with area code
   [
     'PHONE',
-    /(?<![\d+])(?:\+?55[ .-]*)?(?:\(0?\d{2}\)|\d{2})[ .-]*(?:9[ .-]?)?\d{4}[ .-]?\d{4}(?!\d)/g,
+    phone(
+      String.raw`(?<![\d+])(?:\+?55[${SEP}]*)?(?:\(0?\d{2}\)|\d{2})[${SEP}]*(?:9[${SEP}]?)?\d{4}[${SEP}]?\d{4}(?!\d)`,
+    ),
   ],
   // Other international numbers
-  ['PHONE', /\+\d(?:[ .()-]*\d){6,14}(?!\d)/g],
+  ['PHONE', phone(String.raw`\+\d(?:[${SEP}()]*\d){6,14}(?!\d)`)],
   // Without area code; a year range such as 2019-2021 is not a phone.
   [
     'PHONE',
-    /(?<!\d)(?:9[ .-]?\d{4}[ .-]?\d{4}|(?!(?:19|20)\d\d)\d{4}-\d{4})(?!\d)/g,
+    phone(
+      String.raw`(?<!\d)(?:9[${SEP}]?\d{4}[${SEP}]?\d{4}|(?!(?:19|20)\d\d)\d{4}${DASH}\d{4})(?!\d)`,
+    ),
   ],
   [
     'ADDRESS',
-    /(?<=^[ \t]*(?:[-•*][ \t]*)?(?:Endereço:[ \t]*)?)(?:(?:Rua|Avenida|Travessa|Alameda)\b|R\.|Av\.)[^,\r\n]*[^,\s]/gimu,
+    /(?<=^[ \t]*(?:[-•*][ \t]*)?(?:Endereço:[ \t]*)?)(?:(?:Rua|Avenida|Travessa|Alameda)\b|R\.|Av\.)(?:(?!\[\[)[^,\r\n])*(?!\[\[)[^,\s|;\p{Pd}]/gimu,
   ],
 ];
 

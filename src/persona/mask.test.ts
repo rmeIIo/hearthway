@@ -25,6 +25,25 @@ test.each([
   expect(restore(masked)).toBe(`Contact: ${value}.`);
 });
 
+test.each([
+  '(41)\u00a099999\u00a00000',
+  '(41) 99999\u20130000',
+  '(41) 99999\u20110000',
+  '+55\u00a041\u00a099999\u20110000',
+  '+1\u00a0555\u20130100',
+  '99999\u20130000',
+  '3333\u20134444',
+])('masks %j, as pasted from PDF or Word', (value) => {
+  expect(maskText(`Contact: ${value}.`).masked).toBe('Contact: [[PHONE_1]].');
+});
+
+test('the address stops before a marker', () => {
+  const { masked, restore } = maskText('Rua X 10 - (41) 99999-0000 - a@b.com');
+
+  expect(masked).toBe('[[ADDRESS_1]] - [[PHONE_1]] - [[EMAIL_1]]');
+  expect(restore('[[ADDRESS_1]]')).toBe('Rua X 10');
+});
+
 test('masks an RG written without punctuation', () => {
   expect(maskText('RG: 123456789').masked).toBe('RG: [[DOC_1]]');
 });
@@ -62,7 +81,7 @@ test('masks the literal contact values, whatever their shape', () => {
 
 test('leaves text without personal data as it is', () => {
   const text =
-    'Acme, 2019-2021 (2019 - present). Cut costs by 40% for 12000 users, R$ 1.200.000.\nBuilt a rua-level map.';
+    'Acme, 2019-2021 (2019 - present, 2019\u20132021). Cut costs by 40% for 12000 users, R$ 1.200.000.\nBuilt a rua-level map.';
 
   expect(maskText(text).masked).toBe(text);
 });
