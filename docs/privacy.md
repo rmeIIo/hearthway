@@ -15,7 +15,7 @@ The app makes outgoing requests in three cases only.
 | When | Sent to | What is sent |
 |---|---|---|
 | A job is scored, after you [accept](#consent) | Your LLM provider (`LLM_BASE_URL`) | The model name, your API key if set, the scoring instructions, your persona and the job. |
-| Scheduled collection, if you [turned a source on](sources.md) | The job source (LinkedIn) | The keyword, location and remote option of your search profile. |
+| Scheduled collection, if you [turned a source on](sources.md) | The job source (LinkedIn or Remotive) | LinkedIn: the keyword, location and remote option of your search profile. Remotive: the keyword only. |
 | You ask it to read a job URL you pasted | The site in that URL | A request for that page. |
 
 As with any web request, the other side also sees your IP address. Requests for

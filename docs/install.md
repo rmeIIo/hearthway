@@ -103,14 +103,15 @@ value counts as unset.
 | `MATCH_THRESHOLD` | `70` | 0 to 100. Scores at or above it are highlighted in the job list. |
 | `MATCH_REQUIRED_GAP_CEILING` | `70` | 0 to 100. Highest score for a job with a missing required skill. |
 | `SOURCE_LINKEDIN_ENABLED` | `false` | `true` turns on LinkedIn collection (guest search, best effort: it can change or block at any time). |
+| `SOURCE_REMOTIVE_ENABLED` | `false` | `true` turns on Remotive collection (public API, remote jobs only; see the [limits and attribution](sources.md#remotive)). |
 | `COLLECTION_SCHEDULE` | `0 8,13,18 * * 1-5; 0 12 * * 0,6` | When to collect: 5-field cron expressions separated by `;`, numbers only, in the process time zone. |
 | `PERSONA_AI_ASSIST_ENABLED` | `true` | Read and validated, but no feature uses it yet. |
 | `NOTIFY_WEBHOOK_URL` | empty | **Secret** if the URL holds a token. Read and validated, but notifications are not available yet. |
 | `NOTIFY_NTFY_URL` | empty | Same as above. |
 
-Any `SOURCE_<NAME>_ENABLED` variable must be `true` or `false`; LinkedIn is the
-only source available today. A Docker container runs in UTC unless you set the
-standard `TZ` variable, for example `TZ=Europe/Lisbon`.
+Any `SOURCE_<NAME>_ENABLED` variable must be `true` or `false`; LinkedIn and
+Remotive are the only sources available today. A Docker container runs in UTC
+unless you set the standard `TZ` variable, for example `TZ=Europe/Lisbon`.
 
 ### Secrets file
 
@@ -169,10 +170,11 @@ consent must be in place first.
    to your preferences, and tells you why. Otherwise it is scored and appears in
    the job list.
 
-4. **Collection** (optional). Set `SOURCE_LINKEDIN_ENABLED=true`, restart the
-   app (with Compose, `docker compose up -d`), and create a profile under
-   **Search profiles** with `linkedin` in **Sources**. It runs on the next
-   scheduled time. Read the [sources notice](sources.md) first.
+4. **Collection** (optional). Set `SOURCE_LINKEDIN_ENABLED=true` or
+   `SOURCE_REMOTIVE_ENABLED=true`, restart the app (with Compose,
+   `docker compose up -d`), and create a profile under **Search profiles** with
+   `linkedin` or `remotive` in **Sources**. It runs on the next scheduled time.
+   Read the [sources notice](sources.md) first.
 
 ## Data and backup
 

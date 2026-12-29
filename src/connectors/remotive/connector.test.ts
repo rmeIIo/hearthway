@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import type { SearchProfile } from '../../search-profiles/store.js';
 import { runConnectorContract } from '../contract.js';
@@ -28,6 +29,34 @@ const replay = (response: string | ReplayResponse) =>
 const returning = (...jobs: object[]) => replay(JSON.stringify({ jobs }));
 
 describe('remotiveConnector', () => {
+  test('passes the contract on the recorded response', async () => {
+    const response = readFileSync(
+      new URL(
+        '../../../test/fixtures/connectors/remotive/response.json',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    await expect(replay(response)).resolves.toEqual([
+      {
+        title: 'Backend Developer',
+        company: 'Acme',
+        location: 'Worldwide',
+        apply_url:
+          'https://remotive.com/remote-jobs/software-dev/backend-developer-1',
+        description: expect.stringContaining('APIs & services.'),
+      },
+      {
+        title: 'Platform Engineer',
+        company: 'Globex',
+        location: null,
+        apply_url:
+          'https://remotive.com/remote-jobs/software-dev/platform-engineer-2',
+        description: 'Run the platform.',
+      },
+    ]);
+  });
+
   test('makes no call for a blank keyword', async () => {
     await expect(
       runConnectorContract(

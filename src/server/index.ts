@@ -5,6 +5,7 @@ import { constants } from 'node:fs';
 import { access, mkdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { linkedinConnector } from '../connectors/linkedin/index.js';
+import { remotiveConnector } from '../connectors/remotive/index.js';
 import { runMigrations } from '../db/migrate.js';
 import { openDatabase } from '../db/open.js';
 import { createLlmClient, llmStatus } from '../llm/client.js';
@@ -328,7 +329,7 @@ export async function start(
   const scheduler = startScheduler({
     db,
     dataDir,
-    connectors: [linkedinConnector()],
+    connectors: [linkedinConnector(), remotiveConnector()],
     sources: config.sources,
     schedules: parseSchedule(config.collectionSchedule),
     logger,
