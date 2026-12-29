@@ -5,7 +5,7 @@ storage:
 category: automation
 name: Hearthway
 # Must match the image tag in docker-compose.yml (release tag without the "v").
-version: '1.0.0'
+version: '1.2.0'
 tagline: Your self-hosted job search funnel
 description: >-
   Hearthway collects job openings, scores how well each one matches your persona

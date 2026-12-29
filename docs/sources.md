@@ -6,10 +6,11 @@ on. You are responsible for following the terms of the sites you use.
 There are two ways to add jobs:
 
 - **Manual entry**: paste a job URL or its text. Always available.
-- **Scheduled collection**: today from **LinkedIn only**. Other sources are not
-  available yet. To add one, see the [connector guide](connector-guide.md).
+- **Scheduled collection**: from **LinkedIn** and **Remotive**. To add a source,
+  see the [connector guide](connector-guide.md).
 
-Hearthway is not affiliated with or endorsed by LinkedIn or any other job site.
+Hearthway is not affiliated with or endorsed by LinkedIn, Remotive or any other
+job site.
 
 ## LinkedIn (best effort)
 
@@ -60,3 +61,43 @@ failure instead: the search is tried up to 3 times, at least 20 seconds apart,
 and each try counts towards the daily limit.
 
 If blocks keep happening, turn the source off and use manual entry.
+
+## Remotive
+
+Hearthway reads Remotive's
+[public API](https://github.com/remotive-com/remote-jobs-api), with no login or
+key.
+
+- **Remote jobs only.** The location and remote options of a search profile are
+  ignored; only the keyword is sent.
+- **Listings are delayed by 24 hours.**
+- **Attribution is required.** Remotive asks you to link back to the job URL on
+  Remotive and to name [Remotive](https://remotive.com) as the source, or it may
+  end API access. Do not submit these jobs to other job sites, and do not use
+  them to collect sign-ups. The app keeps the Remotive link as the apply link but
+  does not display the source credit, so add it if you share these jobs.
+
+It records the title, company, location, link and description of each job, so
+these jobs can be scored.
+
+### Turning it on and off
+
+It is **off by default**. To turn it on, set `SOURCE_REMOTIVE_ENABLED=true`,
+restart and add `remotive` to the **Sources** of a search profile. To turn it
+off, set the variable to `false` (or remove it) and restart. Jobs already
+collected are kept.
+
+### Limits
+
+| Limit | Value |
+|---|---|
+| Time between searches | At least 60 seconds. |
+| Searches per day (UTC) | At most 4, retries included. |
+
+The limits cover all your search profiles and survive restarts. A search over a
+limit is skipped, not queued: the **Runs** page shows `min-interval` or
+`daily-limit`. So with several Remotive profiles, only the first one usually runs
+in each collection, and four searches a day are shared by all of them.
+
+If Remotive answers with HTTP 403 or 429, Hearthway does not retry and makes no
+more calls to Remotive in that run.

@@ -17,7 +17,9 @@ const MAX_BODY_BYTES = 64 * 1024;
 type Reply = [status: number, body: unknown];
 
 /** Returns undefined when the body is over the cap. */
-async function readBody(req: IncomingMessage): Promise<string | undefined> {
+export async function readBody(
+  req: IncomingMessage,
+): Promise<string | undefined> {
   const chunks: Buffer[] = [];
   let size = 0;
   // Drained even when too big: leaving the loop would reset the connection

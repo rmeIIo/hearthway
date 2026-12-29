@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { get } from 'node:http';
+import { get, request } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
@@ -59,6 +59,21 @@ test('GET / serves index.html from the injected web root', async () => {
 test('unknown path returns 404', async () => {
   const res = await fetch(`${base}/nope`);
   expect(res.status).toBe(404);
+});
+
+test('POST /api/persona/draft with a foreign Host returns 403', async () => {
+  // fetch() does not let a test override Host.
+  const status = await new Promise((done) => {
+    request(
+      `${base}/api/persona/draft`,
+      { method: 'POST', headers: { host: 'evil.test' } },
+      (res) => {
+        res.resume();
+        done(res.statusCode);
+      },
+    ).end();
+  });
+  expect(status).toBe(403);
 });
 
 test('logs each request without query string or headers', async () => {

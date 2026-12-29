@@ -32,6 +32,15 @@ describe('loadConfig', () => {
     });
   });
 
+  it('treats the notification URLs as secrets', () => {
+    expect(
+      loadConfig({
+        NOTIFY_WEBHOOK_URL: 'https://hook.test/abc',
+        NOTIFY_NTFY_URL: 'https://ntfy.test/topic',
+      }).secrets,
+    ).toEqual(['https://hook.test/abc', 'https://ntfy.test/topic']);
+  });
+
   it('reads the optional Chromium path', () => {
     expect(
       loadConfig({ HEARTHWAY_CHROMIUM_PATH: '/usr/bin/chromium' }).chromiumPath,

@@ -1,0 +1,35 @@
+{
+  "0-legal-notice": "Fictional data in the shape of the Remotive API response.",
+  "job-count": 2,
+  "total-job-count": 2,
+  "jobs": [
+    {
+      "id": 1,
+      "url": "https://remotive.com/remote-jobs/software-dev/backend-developer-1",
+      "title": "Backend Developer",
+      "company_name": "Acme",
+      "company_logo": "https://remotive.com/job/1/logo",
+      "category": "Software Development",
+      "tags": ["go", "sql"],
+      "job_type": "full_time",
+      "publication_date": "2026-12-17T08:53:56",
+      "candidate_required_location": "Worldwide",
+      "salary": "$75k - $95k",
+      "description": "<div class=\"h2\">About us</div>\n<p>We build <a href=\"https://acme.example.com/\" rel=\"nofollow\">APIs</a> &amp; services.</p>\n<ul><li>Go</li><li>SQL</li></ul>"
+    },
+    {
+      "id": 2,
+      "url": "https://remotive.com/remote-jobs/software-dev/platform-engineer-2",
+      "title": "Platform Engineer",
+      "company_name": "Globex",
+      "company_logo": "https://remotive.com/job/2/logo",
+      "category": "Software Development",
+      "tags": [],
+      "job_type": "contract",
+      "publication_date": "2026-12-18T10:00:00",
+      "candidate_required_location": "",
+      "salary": "",
+      "description": "<p>Run the platform.</p>"
+    }
+  ]
+}
