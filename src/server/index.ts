@@ -53,6 +53,7 @@ export function createServer({
   personaAiAssistEnabled = true,
   chromiumPath,
   renderer = createPdfRenderer({ executablePath: chromiumPath, logger }),
+  runNow,
 }: {
   logger?: Logger;
   db?: DatabaseSync;
@@ -67,6 +68,7 @@ export function createServer({
   personaAiAssistEnabled?: boolean;
   chromiumPath?: string;
   renderer?: PdfRenderer | null;
+  runNow?: () => boolean;
 } = {}): http.Server {
   const personaApi = createPersonaApi({ dataDir, logger, db });
   const personaAssist = createPersonaAssistRoutes({
@@ -220,7 +222,7 @@ export function createServer({
     }
     if (runsDb) {
       try {
-        if (handleRuns(runsDb, req, res)) return;
+        if (handleRuns(runsDb, req, res, runNow)) return;
       } catch (error) {
         logger?.error('http.request_failed', { error: String(error) });
         if (!res.headersSent) res.writeHead(500);
@@ -367,6 +369,8 @@ export async function start(
     match,
     personaAiAssistEnabled: config.personaAiAssistEnabled,
     chromiumPath: config.chromiumPath,
+    // Only called per request, after `scheduler` below exists.
+    runNow: () => scheduler.runNow(),
   });
   try {
     server.listen(port, host);

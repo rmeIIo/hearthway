@@ -11,14 +11,41 @@ interface Row {
   summary_json: string | null;
 }
 
-/** Returns false when the request is not GET /api/runs. */
+function start(
+  req: IncomingMessage,
+  res: ServerResponse,
+  runNow?: () => boolean,
+) {
+  // The body is unused; drain it so the connection can be reused.
+  req.resume();
+  // A cross-site page can POST without a preflight (CSRF), but not send
+  // application/json.
+  const type = req.headers['content-type']?.split(';')[0]?.trim();
+  if (type?.toLowerCase() !== 'application/json') {
+    send(res, 415, { error: 'unsupported_media_type' });
+  } else if (!runNow) {
+    send(res, 503, { error: 'no_scheduler' });
+  } else if (runNow()) {
+    send(res, 202, { started: true });
+  } else {
+    send(res, 409, { error: 'already_running' });
+  }
+}
+
+/** Returns false when the request is not GET or POST /api/runs. */
 export function handleRuns(
   db: DatabaseSync,
   req: IncomingMessage,
   res: ServerResponse,
+  runNow?: () => boolean,
 ): boolean {
   const [path, ...query] = (req.url ?? '').split('?');
-  if (path !== '/api/runs' || req.method !== 'GET') return false;
+  if (path !== '/api/runs') return false;
+  if (req.method === 'POST') {
+    start(req, res, runNow);
+    return true;
+  }
+  if (req.method !== 'GET') return false;
   const value = new URLSearchParams(query.join('?')).get('limit') ?? '50';
   const limit = Number(value);
   if (!/^\d+$/.test(value) || limit < 1 || limit > 200) {
