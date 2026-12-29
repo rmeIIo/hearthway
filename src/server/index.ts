@@ -135,7 +135,9 @@ export function createServer({
     }
     if (req.method === 'GET' && path === '/api/llm/status') {
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(llm));
+      res.end(
+        JSON.stringify({ ...llm, personaAssist: personaAiAssistEnabled }),
+      );
       return;
     }
     if (privacy && (req.method === 'GET' || req.method === 'POST')) {

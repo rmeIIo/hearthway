@@ -112,7 +112,15 @@ test('409 without the accepted privacy notice, with no request', async () => {
   db.close();
 
   expect(res.status).toBe(409);
-  expect(res.body).toEqual({ error: 'privacy_notice_required' });
+  expect(res.body).toEqual({
+    error: 'privacy_notice_required',
+    notice: {
+      provider: 'http://localhost:1/v1',
+      model: 'm',
+      system: expect.any(String),
+      user: expect.stringContaining('SEGREDO'),
+    },
+  });
   expect(fetchImpl).not.toHaveBeenCalled();
 });
 

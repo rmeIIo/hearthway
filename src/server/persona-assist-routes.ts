@@ -84,7 +84,13 @@ export function createPersonaAssistRoutes({
       });
     } catch (error) {
       if (error instanceof LlmConsentError) {
-        return fail(409, 'privacy_notice_required');
+        // What the user has to accept: the masked prompt that would be sent.
+        const { provider, model, system, user } = error;
+        send(res, 409, {
+          error: 'privacy_notice_required',
+          notice: { provider, model, system, user },
+        });
+        return true;
       }
       if (error instanceof LlmOutputError) {
         return fail(422, 'llm_output_invalid');

@@ -142,15 +142,17 @@ test('start() creates a missing data directory', async () => {
 });
 
 test.each([
-  ['unconfigured', {}, false],
+  ['unconfigured', {}, false, true],
   [
     'configured',
     { LLM_BASE_URL: 'http://localhost:11434/v1', LLM_MODEL: 'm' },
     true,
+    true,
   ],
+  ['assist-disabled', { PERSONA_AI_ASSIST_ENABLED: 'false' }, false, false],
 ])(
   'start() reports an %s LLM in the log and status route',
-  async (_name, env, configured) => {
+  async (_name, env, configured, personaAssist) => {
     const root = mkdtempSync(join(tmpdir(), 'hw-llm-status-'));
     const probe = createServer();
     probe.listen(0, '127.0.0.1');
@@ -181,11 +183,11 @@ test.each([
       .filter((l) => l.msg === 'llm.not_configured');
     expect(foreign).toBe(403);
     if (configured) {
-      expect(status).toEqual({ configured: true });
+      expect(status).toEqual({ configured: true, personaAssist });
       expect(warnings).toEqual([]);
     } else {
       const hint = expect.stringMatching(/LLM_BASE_URL.*LLM_MODEL/);
-      expect(status).toEqual({ configured: false, hint });
+      expect(status).toEqual({ configured: false, hint, personaAssist });
       expect(warnings).toEqual([
         expect.objectContaining({ level: 'warn', hint }),
       ]);
