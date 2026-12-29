@@ -17,6 +17,7 @@
     "check:personal-data": "node scripts/check-personal-data.js"
   },
   "dependencies": {
+    "puppeteer-core": "^26.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8",
