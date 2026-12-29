@@ -8,6 +8,10 @@ COPY . .
 RUN npm run build
 
 FROM node:22-slim
+# Chromium prints the resume PDF; the fonts cover accented text.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends chromium fonts-dejavu-core fonts-liberation \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
@@ -16,7 +20,8 @@ COPY --from=build /app/examples ./examples
 ENV NODE_ENV=production \
     HEARTHWAY_HOST=0.0.0.0 \
     HEARTHWAY_PORT=3000 \
-    HEARTHWAY_DATA_DIR=/app/data
+    HEARTHWAY_DATA_DIR=/app/data \
+    HEARTHWAY_CHROMIUM_PATH=/usr/bin/chromium
 # HEARTHWAY_BEHIND_AUTH_PROXY is deliberately not set: the guard in config.ts
 # keeps refusing non-loopback hosts unless the operator opts in.
 RUN mkdir -p /app/data && chown node:node /app/data
