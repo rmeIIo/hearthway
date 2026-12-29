@@ -1,0 +1,36 @@
+# No service publishes a port: browsers reach the app only through Umbrel's
+# app_proxy, which requires the Umbrel login. That is what makes
+# HEARTHWAY_BEHIND_AUTH_PROXY safe here. HEARTHWAY_ALLOWED_HOSTS stays unset so
+# the proxy is trusted with whatever hostname or IP the owner uses.
+# Limit: other apps on Umbrel's shared Docker network can still reach the
+# container directly, without the login.
+services:
+  app_proxy:
+    environment:
+      # <app-id>_<service>_1
+      APP_HOST: hearthway_hearthway_1
+      APP_PORT: 3000
+
+  # Runs once as root so the node user (uid 1000) owns the data volume.
+  data-init:
+    image: ghcr.io/rmeiio/hearthway:1.1.0
+    pull_policy: missing
+    user: root
+    entrypoint: ['chown', '-R', 'node:node', '/app/data']
+    restart: 'no'
+    volumes:
+      - ${APP_DATA_DIR}/data:/app/data
+
+  hearthway:
+    image: ghcr.io/rmeiio/hearthway:1.1.0
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    environment:
+      HEARTHWAY_HOST: 0.0.0.0
+      HEARTHWAY_PORT: '3000'
+      HEARTHWAY_DATA_DIR: /app/data
+      HEARTHWAY_BEHIND_AUTH_PROXY: 'true'
+    volumes:
+      - ${APP_DATA_DIR}/data:/app/data

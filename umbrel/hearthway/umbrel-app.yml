@@ -1,0 +1,37 @@
+manifestVersion: 1
+id: hearthway
+storage:
+  dataRoot: data
+category: automation
+name: Hearthway
+# Must match the image tag in docker-compose.yml (release tag without the "v").
+version: '1.1.0'
+tagline: Your self-hosted job search funnel
+description: >-
+  Hearthway collects job openings, scores how well each one matches your persona
+  and keeps track of your applications in a funnel. You decide and you apply:
+  it never applies on your behalf.
+
+
+  Hearthway has no login of its own. It relies on your Umbrel login, so keep
+  "Require Umbrel login" turned on.
+releaseNotes: ''
+
+developer: rmeIIo
+website: https://github.com/rmeIIo/hearthway
+dependencies: []
+repo: https://github.com/rmeIIo/hearthway
+support: https://github.com/rmeIIo/hearthway/issues
+license: MIT
+
+port: 3000
+gallery: []
+path: ''
+# Community app stores load the icon from a URL; it resolves once on main.
+icon: https://raw.githubusercontent.com/rmeIIo/hearthway/main/umbrel/hearthway/icon.svg
+
+defaultUsername: ''
+defaultPassword: ''
+
+submitter: rmeIIo
+submission: https://github.com/rmeIIo/hearthway

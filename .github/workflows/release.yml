@@ -17,6 +17,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Umbrel offers an update by the manifest version, so the tag must match it.
+      - name: Check the tag against the Umbrel manifest version
+        run: |
+          node -e '
+            const { readFileSync } = require("node:fs");
+            const file = "umbrel/hearthway/umbrel-app.yml";
+            const { version } = require("yaml").parse(readFileSync(file, "utf8"));
+            const tag = process.env.GITHUB_REF_NAME;
+            if (tag !== `v${version}`) {
+              console.error(`::error::Tag ${tag} does not match version ${version} in ${file}`);
+              process.exit(1);
+            }
+          '
       - run: npm run lint
       - run: npm test
       - run: npm run build
@@ -59,3 +72,48 @@ jobs:
           provenance: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Copies umbrel/hearthway/ to the community app store repository, which is
+  # what offers the update on Umbrel. Pre-releases never reach it.
+  store:
+    needs: publish
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: umbrel-store
+      cancel-in-progress: false
+    steps:
+      - name: Require the store token
+        env:
+          UMBREL_STORE_TOKEN: ${{ secrets.UMBREL_STORE_TOKEN }}
+        run: |
+          if [ -z "$UMBREL_STORE_TOKEN" ]; then
+            echo "::error::Secret UMBREL_STORE_TOKEN is not set (fine-grained PAT, contents:write on rmeIIo/hearthway-umbrel-store)"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: rmeIIo/hearthway-umbrel-store
+          token: ${{ secrets.UMBREL_STORE_TOKEN }}
+          path: store
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-umbrel-store.js build-out
+      # The store's own README stays; everything else mirrors the build.
+      - run: rsync -a --delete --exclude .git --exclude /README.md build-out/ store/
+      - name: Commit and push
+        working-directory: store
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Store already up to date"
+          else
+            git commit -m "Hearthway ${GITHUB_REF_NAME#v}"
+            git push
+          fi

@@ -9,6 +9,7 @@ export type Config = {
   host: string;
   port: number;
   dataDir: string;
+  chromiumPath: string | undefined;
   behindAuthProxy: boolean;
   allowedHosts: string[];
   llm: {
@@ -138,6 +139,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .map((name) => name.trim().toLowerCase())
       .filter(Boolean),
     dataDir: vars.HEARTHWAY_DATA_DIR ?? 'data',
+    chromiumPath: vars.HEARTHWAY_CHROMIUM_PATH,
     llm: {
       baseUrl: url('LLM_BASE_URL'),
       apiKey,

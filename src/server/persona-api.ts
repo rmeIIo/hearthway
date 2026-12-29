@@ -2,12 +2,14 @@ import { access } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import {
   loadPersona,
   PersonaValidationError,
   savePersona,
 } from '../persona/index.js';
+import { markStale } from '../match/engine.js';
 import type { Logger } from './logger.js';
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -39,10 +41,12 @@ export function findExamplesDir(moduleUrl = import.meta.url): string {
 export function createPersonaApi({
   dataDir,
   logger,
+  db,
   examplesDir = findExamplesDir(),
 }: {
   dataDir: string;
   logger?: Logger;
+  db?: DatabaseSync;
   examplesDir?: string;
 }) {
   // savePersona and loadPersona put backups next to it, in <dataDir>/backups.
@@ -82,7 +86,12 @@ export function createPersonaApi({
       // The parser message quotes the body, so it is dropped.
       return [400, { error: 'invalid_json' }];
     }
-    return [200, await exclusive(() => savePersona(personaDir, bundle))];
+    const saved = await exclusive(async () => {
+      const result = await savePersona(personaDir, bundle);
+      if (db) markStale(db, result.personaVersion);
+      return result;
+    });
+    return [200, saved];
   }
 
   // ponytail: reads the repo example directly, so no queue; a migration in that

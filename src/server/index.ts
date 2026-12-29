@@ -10,14 +10,16 @@ import { openDatabase } from '../db/open.js';
 import { createLlmClient, llmStatus } from '../llm/client.js';
 import { disclosureOf, hasConsent, recordConsent } from '../llm/privacy.js';
 import type { MatchSettings } from '../match/engine.js';
+import { createPdfRenderer, type PdfRenderer } from '../resume/pdf.js';
 import { parseSchedule } from '../scheduler/cron.js';
 import { startScheduler } from '../scheduler/index.js';
 import { ConfigError, isLoopback, loadConfig, type Config } from './config.js';
 import { handleFunnel } from './funnel-routes.js';
-import { handleJobs } from './job-list-routes.js';
+import { handleJobs, JOB_PATH } from './job-list-routes.js';
 import { createLogger, type Logger, type Sink } from './logger.js';
 import { handleManualJobs } from './manual-job-routes.js';
 import { createPersonaApi } from './persona-api.js';
+import { handleResumePdf, RESUME_PDF_PATH } from './resume-pdf-routes.js';
 import { handleRuns } from './run-routes.js';
 import { handleSearchProfiles } from './search-profile-routes.js';
 import { serveStatic } from './static.js';
@@ -43,6 +45,8 @@ export function createServer({
   llm = llmStatus(llmConfig),
   matchThreshold = 70,
   match,
+  chromiumPath,
+  renderer = createPdfRenderer({ executablePath: chromiumPath, logger }),
 }: {
   logger?: Logger;
   db?: DatabaseSync;
@@ -54,8 +58,10 @@ export function createServer({
   llm?: ReturnType<typeof llmStatus>;
   matchThreshold?: number;
   match?: MatchSettings;
+  chromiumPath?: string;
+  renderer?: PdfRenderer | null;
 } = {}): http.Server {
-  const personaApi = createPersonaApi({ dataDir, logger });
+  const personaApi = createPersonaApi({ dataDir, logger, db });
   const serve = serveStatic(webRoot);
   // A proxy with no list is trusted to validate the Host itself.
   const checkHost = !behindAuthProxy || allowedHosts.length > 0;
@@ -83,8 +89,10 @@ export function createServer({
       : undefined;
     const funnelDb = path?.startsWith('/api/funnel') ? db : undefined;
     const manualDb = path?.startsWith('/api/jobs/manual') ? db : undefined;
-    const jobsDb = path === '/api/jobs' ? db : undefined;
+    const jobsDb =
+      path === '/api/jobs' || JOB_PATH.test(path ?? '') ? db : undefined;
     const runsDb = path === '/api/runs' ? db : undefined;
+    const resumeDb = RESUME_PDF_PATH.test(path ?? '') ? db : undefined;
     // A foreign Host means DNS rebinding: a web page reaching this server
     // under its own domain name.
     const privacy = path === '/api/llm/privacy';
@@ -97,7 +105,8 @@ export function createServer({
         funnelDb ||
         manualDb ||
         jobsDb ||
-        runsDb) &&
+        runsDb ||
+        resumeDb) &&
       checkHost &&
       !allowed(hostname(req))
     ) {
@@ -184,6 +193,17 @@ export function createServer({
     if (runsDb) {
       try {
         if (handleRuns(runsDb, req, res)) return;
+      } catch (error) {
+        logger?.error('http.request_failed', { error: String(error) });
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+        return;
+      }
+    }
+    if (resumeDb) {
+      try {
+        if (await handleResumePdf(resumeDb, dataDir, renderer, req, res))
+          return;
       } catch (error) {
         logger?.error('http.request_failed', { error: String(error) });
         if (!res.headersSent) res.writeHead(500);
@@ -288,6 +308,7 @@ export async function start(
     llm,
     matchThreshold: config.matchThreshold,
     match,
+    chromiumPath: config.chromiumPath,
   });
   try {
     server.listen(port, host);

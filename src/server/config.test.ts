@@ -28,7 +28,14 @@ describe('loadConfig', () => {
       notify: { webhookUrl: '', ntfyUrl: '' },
       collectionSchedule: '0 8,13,18 * * 1-5; 0 12 * * 0,6',
       secrets: [],
+      chromiumPath: undefined,
     });
+  });
+
+  it('reads the optional Chromium path', () => {
+    expect(
+      loadConfig({ HEARTHWAY_CHROMIUM_PATH: '/usr/bin/chromium' }).chromiumPath,
+    ).toBe('/usr/bin/chromium');
   });
 
   it('reads the required gap ceiling', () => {

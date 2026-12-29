@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../api/client';
 import type { Stage } from '../funnel/FunnelPage';
 import { t } from '../i18n';
@@ -124,7 +124,9 @@ export function JobListPage() {
                         key={job.id}
                         className={strong ? 'highlight' : undefined}
                       >
-                        <td>{job.title}</td>
+                        <td>
+                          <Link to={`/jobs/${job.id}`}>{job.title}</Link>
+                        </td>
                         <td>{job.company}</td>
                         <td>{stageName(job.stage)}</td>
                         <td>{job.source_id}</td>
