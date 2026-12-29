@@ -105,7 +105,7 @@ value counts as unset.
 | `SOURCE_LINKEDIN_ENABLED` | `false` | `true` turns on LinkedIn collection (guest search, best effort: it can change or block at any time). |
 | `SOURCE_REMOTIVE_ENABLED` | `false` | `true` turns on Remotive collection (public API, remote jobs only; see the [limits and attribution](sources.md#remotive)). |
 | `COLLECTION_SCHEDULE` | `0 8,13,18 * * 1-5; 0 12 * * 0,6` | When to collect: 5-field cron expressions separated by `;`, numbers only, in the process time zone. |
-| `PERSONA_AI_ASSIST_ENABLED` | `true` | Read and validated, but no feature uses it yet. |
+| `PERSONA_AI_ASSIST_ENABLED` | `true` | `false` turns off the [persona assistant](persona-guide.md#drafting-with-the-assistant), which drafts persona items from a pasted text. It also needs `LLM_BASE_URL` and `LLM_MODEL`. |
 | `NOTIFY_WEBHOOK_URL` | empty | **Secret** if the URL holds a token. Receives the [job summary](#notifications) as a JSON `POST`. |
 | `NOTIFY_NTFY_URL` | empty | **Secret.** ntfy topic URL; receives the [job summary](#notifications) as text. |
 
@@ -160,8 +160,9 @@ consent must be in place first.
 2. **Privacy consent** (needed only for scoring). Nothing is sent to the LLM
    provider until you accept. Each scoring request sends your persona, without
    the fields marked sensitive, and the job's title, company, location and
-   description; see the [privacy policy](privacy.md). The app has no screen for
-   this step yet, so accept from a terminal on the same machine:
+   description; see the [privacy policy](privacy.md). The persona
+   assistant asks for it on screen; to accept without using the assistant, run
+   from a terminal on the same machine:
 
    ```sh
    # Shows the provider and model that would be used:
