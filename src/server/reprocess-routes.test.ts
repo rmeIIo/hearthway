@@ -137,6 +137,11 @@ test('refuses without consent, sending nothing', async () => {
   insertStaleJob();
   const { url } = await start();
 
+  expect(await (await fetch(url)).json()).toMatchObject({
+    consent: false,
+    notice: { model: 'm1', user: expect.stringContaining('Initech') },
+  });
+
   expect(await post(url, 1)).toEqual({
     status: 409,
     body: { error: 'consent_required' },

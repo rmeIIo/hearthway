@@ -54,3 +54,26 @@ export const extractJob = (url: string) =>
 
 export const createManualJob = (job: ManualJob) =>
   post<ManualJobResult>('/jobs/manual', job);
+
+export interface ReprocessEstimate {
+  calls: number;
+  remaining: number;
+  consent: boolean;
+  configured: boolean;
+  /** Sent only while the privacy notice is not accepted. */
+  notice?: { provider: string; model: string; system: string; user: string };
+}
+
+export interface ReprocessSummary {
+  matched: number;
+  skipped: number;
+  failed: number;
+  stoppedBy?: string;
+}
+
+export const getReprocessEstimate = () =>
+  apiFetch<ReprocessEstimate>('/matches/reprocess');
+
+/** `calls` is the count the user saw; the server refuses any other. */
+export const runReprocess = (calls: number) =>
+  post<ReprocessSummary>('/matches/reprocess', { calls });

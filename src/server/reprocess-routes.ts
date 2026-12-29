@@ -1,19 +1,37 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
 import * as z from 'zod';
+import { disclosureOf } from '../llm/privacy.js';
 import type { MatchSettings } from '../match/engine.js';
 import {
   EstimateChangedError,
   estimateReprocess,
   ReprocessBusyError,
   reprocessStale,
+  staleTargets,
 } from '../match/reprocess.js';
+import { buildMatchPrompt } from '../match/prompt.js';
+import { personaForPrompt } from '../persona/context.js';
+import { loadPersona } from '../persona/load.js';
 import type { Config } from './config.js';
 import { readJson, reject, send } from './search-profile-routes.js';
 
 export const REPROCESS_PATH = '/api/matches/reprocess';
 
 const BodySchema = z.object({ calls: z.int().min(0) });
+
+/** The text the privacy notice shows: the prompt of one of the outdated jobs. */
+async function noticeText(db: DatabaseSync, dataDir: string) {
+  const targets = staleTargets(db);
+  const job = targets.find((t) => t.description?.trim()) ?? targets[0];
+  if (!job) return undefined;
+  const { data } = await loadPersona(join(dataDir, 'persona'));
+  return buildMatchPrompt(personaForPrompt(data), {
+    ...job,
+    description: job.description ?? '',
+  });
+}
 
 /** Returns false when the request is not one of these routes. */
 export async function handleReprocess(
@@ -26,7 +44,16 @@ export async function handleReprocess(
 ): Promise<boolean> {
   if (req.url?.split('?')[0] !== REPROCESS_PATH) return false;
   if (req.method === 'GET') {
-    send(res, 200, estimateReprocess(db, llmConfig));
+    const estimate = estimateReprocess(db, llmConfig);
+    const prompt =
+      estimate.configured && !estimate.consent
+        ? await noticeText(db, dataDir)
+        : undefined;
+    const { provider, model } = disclosureOf(llmConfig);
+    send(res, 200, {
+      ...estimate,
+      notice: prompt && { provider, model, ...prompt },
+    });
     return true;
   }
   if (req.method !== 'POST') return false;
