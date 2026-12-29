@@ -13,7 +13,7 @@ const STOPWORDS = new Set(
 );
 
 // Trailing dots are punctuation; inner and leading ones are kept (node.js, .net).
-const tokens = (text: string) =>
+export const tokens = (text: string) =>
   (text.toLowerCase().match(/[\p{L}\p{N}+#.]+/gu) ?? []).map((token) =>
     token.replace(/\.+$/, ''),
   );
