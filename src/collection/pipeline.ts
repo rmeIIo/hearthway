@@ -143,6 +143,34 @@ export async function runCollection(
     ).run(id, day, iso);
   }
 
+  async function waitTurn({ id, policy }: Connector) {
+    const last = db
+      .prepare('SELECT MAX(at) AS last FROM source_call WHERE source_id = ?')
+      .get(id)?.last;
+    if (typeof last !== 'string') return;
+    const interval = policy.minIntervalSeconds * 1000;
+    const left = Date.parse(last) + interval - now().getTime();
+    // Capped against clock jumps; the margin covers a timer firing early.
+    if (left > 0) await sleep(Math.min(left, interval) + 100);
+  }
+
+  // Stalest first; never collected profiles lead, in id order.
+  function stalestFirst(profiles: SearchProfile[], sourceId: string) {
+    const rows = db
+      .prepare(
+        `SELECT e.value ->> 'profile_id' AS id, MAX(run.started_at) AS at
+          FROM run, json_each(run.summary_json, '$.sources') AS e
+          WHERE e.value ->> 'source_id' = ? AND e.value ->> 'status' = 'ok'
+            AND e.value ->> 'skipped' IS NULL
+          GROUP BY 1`,
+      )
+      .all(sourceId);
+    const at = new Map(rows.map((r) => [Number(r.id), String(r.at)]));
+    return [...profiles].sort((a, b) =>
+      (at.get(a.id) ?? '').localeCompare(at.get(b.id) ?? ''),
+    );
+  }
+
   async function collectSource(
     profile: SearchProfile,
     connector: Connector,
@@ -169,13 +197,17 @@ export async function runCollection(
     }
     const ctx: ConnectorContext = fetchText
       ? { fetchText }
-      : createHttpContext({ sourceId: connector.id });
+      : createHttpContext({
+          sourceId: connector.id,
+          userAgent: connector.userAgent,
+        });
 
     let failure: unknown;
     let candidates;
     try {
       candidates = await withRetry(
         async () => {
+          if (connector.queue) await waitTurn(connector);
           reserveCall(connector);
           entry.attempts++;
           try {
@@ -302,8 +334,12 @@ export async function runCollection(
     const preferences: Preferences = data.preferences;
     const discardReason = prefilter(preferences);
 
-    for (const profile of listActiveSearchProfiles(db)) {
-      for (const connector of connectors) {
+    const profiles = listActiveSearchProfiles(db);
+    for (const connector of connectors) {
+      const ordered = connector.queue
+        ? stalestFirst(profiles, connector.id)
+        : profiles;
+      for (const profile of ordered) {
         if (!profile.source_ids.includes(connector.id)) continue;
         const entry: SourceSummary = {
           profile_id: profile.id,

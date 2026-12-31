@@ -19,6 +19,8 @@ signed in.
 
 - **No login and no account actions.** It never asks for your LinkedIn
   credentials, sends no cookies, and does not apply, message or connect.
+- **Searches identify themselves as a web browser.** They send a browser
+  user-agent, not `hearthway-connector`.
 - **It can change or block at any time.** This is not an official API. A change
   in the page or a block can stop collection until Hearthway is updated, or for
   as long as LinkedIn decides.
@@ -43,12 +45,14 @@ manual entry and ask the app to read it, it requests that page.
 | Limit | Value |
 |---|---|
 | Time between searches | At least 20 seconds. |
-| Searches per day (UTC) | At most 50, retries included. |
+| Searches per day (UTC) | At most 90, retries included. |
 
-The limits cover all your search profiles and survive restarts. A search over a
-limit is skipped, not queued: the **Runs** page shows `min-interval` or
-`daily-limit`. So with several LinkedIn profiles, one that comes less than 20
-seconds after the previous search is skipped in that run.
+The limits cover all your search profiles and survive restarts. A run waits out
+the time between searches, so every LinkedIn profile is searched: each one takes
+about 20 seconds, and 27 profiles take about 9 minutes. Profiles collected
+longest ago go first, so those left out of a run lead the next one. Only the
+daily limit (`daily-limit` on the **Runs** page) or a block (`blocked`) skips a
+search.
 
 ### When LinkedIn blocks
 
