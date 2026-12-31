@@ -13,7 +13,7 @@ services:
 
   # Runs once as root so the node user (uid 1000) owns the data volume.
   data-init:
-    image: ghcr.io/rmeiio/hearthway:1.3.0
+    image: ghcr.io/rmeiio/hearthway:1.4.0
     pull_policy: missing
     user: root
     entrypoint: ['chown', '-R', 'node:node', '/app/data']
@@ -22,7 +22,7 @@ services:
       - ${APP_DATA_DIR}/data:/app/data
 
   hearthway:
-    image: ghcr.io/rmeiio/hearthway:1.3.0
+    image: ghcr.io/rmeiio/hearthway:1.4.0
     depends_on:
       data-init:
         condition: service_completed_successfully
