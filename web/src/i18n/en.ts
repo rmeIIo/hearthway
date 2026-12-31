@@ -114,6 +114,8 @@ export const en = {
   'runs.ok': 'ok',
   'runs.failed': 'failed',
   'runs.skipped': 'skipped',
+  'runs.skippedProfiles': '{n} profiles skipped',
+  'runs.skippedProfiles.one': '1 profile skipped',
   'runs.running': 'running',
   'runs.interrupted': 'interrupted',
   'runs.found': 'found',

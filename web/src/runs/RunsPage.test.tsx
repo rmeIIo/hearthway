@@ -48,7 +48,7 @@ test('shows counts and run errors in the row, source errors inside', async () =>
           sources: [
             entry('a', { status: 'failed', error: 'boom; again' }),
             entry('a', { profile_id: 2 }),
-            entry('b', { skipped: 'daily-limit' }),
+            entry('b', { skipped: 'blocked', skippedProfiles: 3 }),
           ],
         }),
         run(1, { error: 'persona: invalid' }),
@@ -66,6 +66,7 @@ test('shows counts and run errors in the row, source errors inside', async () =>
   await userEvent.click(details.querySelector('summary')!);
   expect(details.open).toBe(true);
   screen.getByText('boom; again');
+  expect(details.textContent).toContain('3 profiles skipped');
   screen.getByRole('row', { name: 'a 7 3 0' });
 });
 

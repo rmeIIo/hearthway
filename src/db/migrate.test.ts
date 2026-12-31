@@ -62,6 +62,15 @@ test('a fresh directory reaches the latest version with all tables', () => {
   ]);
 });
 
+test('a new source starts with no blocks counted', () => {
+  runMigrations(db, dataDir);
+  db.exec("INSERT INTO source (id, enabled) VALUES ('new', 1)");
+
+  expect(db.prepare('SELECT block_count FROM source').get()?.block_count).toBe(
+    0,
+  );
+});
+
 test('a second run changes nothing and creates no backup', () => {
   runMigrations(db, dataDir);
   const before = pragma('schema_version');

@@ -250,6 +250,51 @@ describe('runCollection', () => {
     expect(called).toEqual([ids[1], ids[2], ids[0]]);
   });
 
+  test('a run stops at the source run limit and the next one goes on', async () => {
+    const ids = Array.from({ length: 27 }, () => profile('inline').id);
+    const called: number[] = [];
+    const connector = inline({
+      queue: true,
+      runLimit: 5,
+      collect: async (search) => {
+        called.push(search.id);
+        return [];
+      },
+    });
+    const { summary } = await run(connector);
+
+    expect(called).toEqual(ids.slice(0, 5));
+    expect(summary.sources).toHaveLength(6);
+    expect(summary.sources[5]).toMatchObject({
+      status: 'ok',
+      attempts: 0,
+      skipped: 'run-limit',
+      skippedProfiles: 22,
+    });
+
+    called.length = 0;
+    clock += 60_000;
+    await run(connector);
+    expect(called).toEqual(ids.slice(5, 10));
+  });
+
+  test('retries count towards the run limit', async () => {
+    profile('inline');
+    profile('inline');
+    const collect = vi.fn(async (): Promise<JobCandidate[]> => {
+      throw new Error('boom');
+    });
+    const { summary } = await run(
+      inline({ queue: true, runLimit: 2, collect }),
+    );
+
+    expect(collect).toHaveBeenCalledTimes(2);
+    expect(summary.sources).toMatchObject([
+      { status: 'failed', error: 'boom', skipped: 'run-limit' },
+      { status: 'ok', skipped: 'run-limit', skippedProfiles: 1 },
+    ]);
+  });
+
   test('skips a source over its daily limit until the next day', async () => {
     profile('inline');
     const collect = vi.fn(async () => [job]);
@@ -273,6 +318,7 @@ describe('runCollection', () => {
 
   test('stops a blocked source for the run and keeps the others', async () => {
     profile('inline', 'fake');
+    profile('inline');
     profile('inline');
     const fetch = vi.fn(async (url: string) =>
       url === FAKE_URL
@@ -302,7 +348,13 @@ describe('runCollection', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(summary.sources).toMatchObject([
       { source_id: 'inline', status: 'failed', attempts: 1 },
-      { source_id: 'inline', status: 'ok', attempts: 0, skipped: 'blocked' },
+      {
+        source_id: 'inline',
+        status: 'ok',
+        attempts: 0,
+        skipped: 'blocked',
+        skippedProfiles: 2,
+      },
       { source_id: 'fake', status: 'ok', new: 2 },
     ]);
     expect(summary.sources[0]?.error).toContain('HTTP 429');
@@ -333,8 +385,9 @@ describe('runCollection', () => {
     clock += 60_000;
     const { summary } = await run(connector);
     expect(collect).not.toHaveBeenCalled();
-    const skipped = { status: 'ok', attempts: 0, skipped: 'blocked' };
-    expect(summary.sources).toMatchObject([skipped, skipped]);
+    expect(summary.sources).toMatchObject([
+      { status: 'ok', attempts: 0, skipped: 'blocked', skippedProfiles: 2 },
+    ]);
     expect(summary.sources.some((s) => s.error)).toBe(false);
 
     clock += 60_000;
@@ -353,6 +406,25 @@ describe('runCollection', () => {
     const ahead = (Date.parse(String(blockedUntil())) - clock) / 1000;
     expect(ahead).toBeGreaterThan(seconds - 5);
     expect(ahead).toBeLessThanOrEqual(seconds);
+  });
+
+  test('grows the cooldown of repeated blocks until a search works', async () => {
+    profile('inline');
+    const block = async () => {
+      // Past the previous cooldown.
+      clock += 25 * 3600_000;
+      await run(inline({ policy: unlimited, collect: throttled() }));
+      const ahead = Date.parse(String(blockedUntil())) - clock;
+      return Math.round(ahead / 3600_000);
+    };
+
+    const hours = [];
+    for (let i = 0; i < 5; i++) hours.push(await block());
+    expect(hours).toEqual([1, 4, 12, 24, 24]);
+
+    clock += 25 * 3600_000;
+    await run(inline({ policy: unlimited }));
+    expect(await block()).toBe(1);
   });
 
   test('keeps the block of a 429 on describe', async () => {
@@ -476,6 +548,41 @@ describe('runCollection', () => {
     expect(rows('job')).toMatchObject([{ status: 'new', missed_runs: 2 }]);
     await later();
     expect(status()).toBe('possibly_closed');
+  });
+
+  test('counts misses once per rotation of a run-limited source', async () => {
+    const first = profile('inline').id;
+    profile('inline');
+    let listedNow = true;
+    const connector = inline({
+      policy: { minIntervalSeconds: 0, dailyLimit: 100, attribution: null },
+      queue: true,
+      runLimit: 1,
+      // Only the first profile finds the job.
+      collect: async (search) =>
+        listedNow && search.id === first ? [job] : [],
+    });
+    const rotation = async () => {
+      await run(connector);
+      await run(connector);
+    };
+
+    await rotation();
+    await rotation();
+    expect(rows('job')).toMatchObject([{ status: 'new', missed_runs: 0 }]);
+
+    listedNow = false;
+    await rotation();
+    await rotation();
+    await rotation();
+    // The rotation that began before the job left the listing does not count.
+    await rotation();
+    expect(status()).toBe('possibly_closed');
+
+    // Seen again in a partial run: reopened right away.
+    listedNow = true;
+    await run(connector);
+    expect(rows('job')).toMatchObject([{ status: 'new', missed_runs: 0 }]);
   });
 
   test('counts a job seen by any profile of the source', async () => {

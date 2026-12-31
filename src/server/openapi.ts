@@ -232,10 +232,14 @@ const schemas: Record<string, Json> = {
       discarded: integer,
       approved: integer,
       matched: integer,
-      skipped: { type: 'string', enum: ['min-interval', 'daily-limit'] },
+      skipped: {
+        type: 'string',
+        enum: ['min-interval', 'daily-limit', 'run-limit', 'blocked'],
+      },
+      skippedProfiles: integer,
       error: string,
     },
-    ['matched', 'skipped', 'error'],
+    ['matched', 'skipped', 'skippedProfiles', 'error'],
   ),
   Run: object(
     {
