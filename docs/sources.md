@@ -44,26 +44,35 @@ manual entry and ask the app to read it, it requests that page.
 
 | Limit | Value |
 |---|---|
-| Time between searches | At least 20 seconds. |
-| Searches per day (UTC) | At most 90, retries included. |
+| Time between searches | At least 60 seconds. |
+| Searches per day (UTC) | At most 30, retries included. |
+| Searches per run | At most 5, retries included. |
 
-The limits cover all your search profiles and survive restarts. A run waits out
-the time between searches, so every LinkedIn profile is searched: each one takes
-about 20 seconds, and 27 profiles take about 9 minutes. Profiles collected
-longest ago go first, so those left out of a run lead the next one. Only the
-daily limit (`daily-limit` on the **Runs** page) or a block (`blocked`) skips a
-search.
+The limits cover all your search profiles; the time between searches and the
+daily limit survive restarts. A run waits out the time between searches and stops
+at 5, so your LinkedIn profiles are searched over several runs: 27 profiles need
+at least 6. Profiles whose last successful search is the oldest go first, so
+those left out of a run lead the next one.
+
+On the **Runs** page, the profiles left once a run reaches its limit show as one
+LinkedIn line, skipped with `run-limit` and the number of profiles skipped. Past
+the daily limit, searches are skipped with `daily-limit`.
 
 ### When LinkedIn blocks
 
 If LinkedIn answers with HTTP 403, 429 or 999, Hearthway does not retry and makes
-no more calls to LinkedIn for the time its `Retry-After` header asks, or 60
-minutes without one. The run shows the error once; other searches, in that run
-and later ones, show as skipped with `blocked`.
+no more calls to LinkedIn for the time its `Retry-After` header asks, in seconds.
+Without one, the pause grows with each block in a row: 1 hour, then 4, 12 and 24
+hours, the most it gets. A successful search starts the count over.
+
+The search that was blocked shows the error. The other profiles, in that run and
+in later ones during the pause, show as one line per run, skipped with `blocked`
+and the number of profiles skipped.
 
 A sign-in page returned as a normal answer (HTTP 200) is handled as an ordinary
-failure instead: the search is tried up to 3 times, at least 20 seconds apart,
-and each try counts towards the daily limit.
+failure instead: the search is tried up to 3 times, at least 60 seconds apart,
+and each try counts towards the daily and per-run limits. It does not start a
+pause.
 
 If blocks keep happening, turn the source off and use manual entry.
 
