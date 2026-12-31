@@ -6,10 +6,12 @@ import {
 
 export function createHttpContext({
   sourceId,
+  userAgent = 'hearthway-connector',
   fetch = globalThis.fetch,
   timeoutMs = 15000,
 }: {
   sourceId: string;
+  userAgent?: string;
   fetch?: typeof globalThis.fetch;
   timeoutMs?: number;
 }): ConnectorContext {
@@ -17,7 +19,7 @@ export function createHttpContext({
     async fetchText(url) {
       const res = await fetch(url, {
         headers: {
-          'User-Agent': 'hearthway-connector',
+          'User-Agent': userAgent,
           'Accept-Language': 'en',
         },
         signal: AbortSignal.timeout(timeoutMs),

@@ -17,7 +17,7 @@ export function linkedinConnector({
 } = {}): Connector {
   const policy = {
     minIntervalSeconds: 20,
-    dailyLimit: 50,
+    dailyLimit: 90,
     attribution: 'LinkedIn (best effort)',
   };
   let lastStart: number | undefined;
@@ -25,6 +25,9 @@ export function linkedinConnector({
   return {
     id: 'linkedin',
     policy,
+    userAgent:
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+    queue: true,
     async collect(search, ctx) {
       const keywords = search.keyword.trim();
       if (!keywords) return [];

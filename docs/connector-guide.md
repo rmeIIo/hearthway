@@ -20,6 +20,8 @@ export interface Connector {
     dailyLimit: number;
     attribution: string | null;
   };
+  userAgent?: string;
+  queue?: boolean;
   collect(search: SearchProfile, ctx: ConnectorContext): Promise<JobCandidate[]>;
   describe?(job: JobCandidate, ctx: ConnectorContext): Promise<string | null>;
 }
@@ -30,6 +32,8 @@ export interface Connector {
 - `collect` returns the jobs for one search profile. `search` has `keyword`,
   `location` (or `null`), `remote`, `experience_levels`, `source_ids`, `enabled`
   and `id`. Use what the source supports.
+- `userAgent` is optional: it is sent instead of `hearthway-connector`.
+- `queue` is optional: see [Policy and limits](#policy-and-limits).
 - `describe` is optional, for sources whose listing has no description. Without
   a description a job is not scored.
 - `ctx.fetchText(url)` is the **only** I/O allowed. Do not call `fetch`
@@ -65,6 +69,9 @@ restarts:
 - A call over a limit is **skipped, not delayed**: the run shows `daily-limit`
   or `min-interval` for that profile. So if two profiles use the same source, the
   second one in a run is skipped when it comes within the interval of the first.
+- With `queue: true` the run instead waits out the interval before each call,
+  and starts with the profiles collected longest ago. `daily-limit` and blocks
+  still skip.
 - A failing `collect` is tried up to 3 times, waiting at least the interval, and
   each try counts.
 - `describe` is called only for new jobs that passed the pre-filter and have no
