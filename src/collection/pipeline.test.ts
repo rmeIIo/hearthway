@@ -550,6 +550,41 @@ describe('runCollection', () => {
     expect(status()).toBe('possibly_closed');
   });
 
+  test('counts misses once per rotation of a run-limited source', async () => {
+    const first = profile('inline').id;
+    profile('inline');
+    let listedNow = true;
+    const connector = inline({
+      policy: { minIntervalSeconds: 0, dailyLimit: 100, attribution: null },
+      queue: true,
+      runLimit: 1,
+      // Only the first profile finds the job.
+      collect: async (search) =>
+        listedNow && search.id === first ? [job] : [],
+    });
+    const rotation = async () => {
+      await run(connector);
+      await run(connector);
+    };
+
+    await rotation();
+    await rotation();
+    expect(rows('job')).toMatchObject([{ status: 'new', missed_runs: 0 }]);
+
+    listedNow = false;
+    await rotation();
+    await rotation();
+    await rotation();
+    // The rotation that began before the job left the listing does not count.
+    await rotation();
+    expect(status()).toBe('possibly_closed');
+
+    // Seen again in a partial run: reopened right away.
+    listedNow = true;
+    await run(connector);
+    expect(rows('job')).toMatchObject([{ status: 'new', missed_runs: 0 }]);
+  });
+
   test('counts a job seen by any profile of the source', async () => {
     profile('inline');
     profile('inline');

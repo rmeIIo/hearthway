@@ -89,10 +89,11 @@ export async function runCollection(
     match,
   }: Options,
 ): Promise<{ runId: number; summary: RunSummary }> {
+  const startedAt = now().toISOString();
   const runId = Number(
     db
       .prepare('INSERT INTO run ("trigger", started_at) VALUES (?, ?)')
-      .run(trigger, now().toISOString()).lastInsertRowid,
+      .run(trigger, startedAt).lastInsertRowid,
   );
   const summary: RunSummary = { sources: [] };
   // Sources that blocked us: no further calls in this run, even if the
@@ -112,8 +113,8 @@ export async function runCollection(
     entry: SourceSummary;
   }[] = [];
 
-  // What each source returned. An incomplete source says nothing about absence.
-  const bySource = new Map<string, { seen: Set<number>; complete: boolean }>();
+  // The job ids each source returned.
+  const bySource = new Map<string, Set<number>>();
 
   function markBlocked(sourceId: string, { retryAfter }: RateLimitError) {
     blocked.add(sourceId);
@@ -167,8 +168,8 @@ export async function runCollection(
     if (left > 0) await sleep(Math.min(left, interval) + 100);
   }
 
-  // Stalest first; never collected profiles lead, in id order.
-  function stalestFirst(profiles: SearchProfile[], sourceId: string) {
+  // Start of the last recorded run that searched each profile with success.
+  function lastSearched(sourceId: string) {
     const rows = db
       .prepare(
         `SELECT e.value ->> 'profile_id' AS id, MAX(run.started_at) AS at
@@ -178,10 +179,53 @@ export async function runCollection(
           GROUP BY 1`,
       )
       .all(sourceId);
-    const at = new Map(rows.map((r) => [Number(r.id), String(r.at)]));
+    return new Map(rows.map((r) => [Number(r.id), String(r.at)]));
+  }
+
+  // Stalest first; never collected profiles lead, in id order.
+  function stalestFirst(profiles: SearchProfile[], sourceId: string) {
+    const at = lastSearched(sourceId);
     return [...profiles].sort((a, b) =>
       (at.get(a.id) ?? '').localeCompare(at.get(b.id) ?? ''),
     );
+  }
+
+  // A rotation goes from one count of missing jobs to the next: it ends once
+  // every profile of the source was searched, however many runs that takes.
+  function reconcile(
+    sourceId: string,
+    seen: Set<number>,
+    profiles: SearchProfile[],
+  ) {
+    const since = String(
+      db
+        .prepare(
+          `UPDATE source
+            SET rotation_started_at = COALESCE(rotation_started_at, ?)
+            WHERE id = ? RETURNING rotation_started_at AS at`,
+        )
+        .get(startedAt, sourceId)?.at,
+    );
+    // This run is not recorded yet.
+    const searched = lastSearched(sourceId);
+    for (const entry of summary.sources) {
+      if (
+        entry.source_id === sourceId &&
+        entry.status === 'ok' &&
+        !entry.skipped
+      ) {
+        searched.set(entry.profile_id, startedAt);
+      }
+    }
+    const complete = profiles
+      .filter((profile) => profile.source_ids.includes(sourceId))
+      .every((profile) => (searched.get(profile.id) ?? '') >= since);
+    reconcileSource(db, { sourceId, seen, complete, since, now });
+    if (complete) {
+      db.prepare(
+        'UPDATE source SET rotation_started_at = NULL WHERE id = ?',
+      ).run(sourceId);
+    }
   }
 
   async function collectSource(
@@ -381,21 +425,11 @@ export async function runCollection(
           approved: 0,
         };
         summary.sources.push(entry);
-        const source = bySource.get(connector.id) ?? {
-          seen: new Set<number>(),
-          complete: true,
-        };
-        bySource.set(connector.id, source);
+        const seen = bySource.get(connector.id) ?? new Set<number>();
+        bySource.set(connector.id, seen);
         try {
-          await collectSource(
-            profile,
-            connector,
-            discardReason,
-            entry,
-            source.seen,
-          );
+          await collectSource(profile, connector, discardReason, entry, seen);
         } catch (error) {
-          source.complete = false;
           if (error instanceof SourceLimitError) {
             entry.skipped = error.reason;
             if (error.reason === 'blocked' || error.reason === 'run-limit') {
@@ -409,8 +443,8 @@ export async function runCollection(
         }
       }
     }
-    for (const [sourceId, { seen, complete }] of bySource) {
-      if (complete) reconcileSource(db, { sourceId, seen, now });
+    for (const [sourceId, seen] of bySource) {
+      reconcile(sourceId, seen, profiles);
     }
     if (match) await matchApproved(match);
   } catch (error) {

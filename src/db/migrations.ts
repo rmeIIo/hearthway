@@ -179,4 +179,9 @@ export const migrations: Migration[] = [
     name: 'source_block_count',
     sql: 'ALTER TABLE source ADD COLUMN block_count INTEGER NOT NULL DEFAULT 0;',
   },
+  {
+    version: 10,
+    name: 'source_rotation_started_at',
+    sql: 'ALTER TABLE source ADD COLUMN rotation_started_at TEXT;',
+  },
 ];

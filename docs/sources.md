@@ -52,7 +52,9 @@ The limits cover all your search profiles; the time between searches and the
 daily limit survive restarts. A run waits out the time between searches and stops
 at 5, so your LinkedIn profiles are searched over several runs: 27 profiles need
 at least 6. Profiles whose last successful search is the oldest go first, so
-those left out of a run lead the next one.
+those left out of a run lead the next one. A job is marked as possibly closed
+only after it is missing from 3 full rounds of all your profiles; one that shows
+up again is reopened in that same run.
 
 On the **Runs** page, the profiles left once a run reaches its limit show as one
 LinkedIn line, skipped with `run-limit` and the number of profiles skipped. Past
