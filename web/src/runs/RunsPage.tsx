@@ -45,6 +45,12 @@ function SourceList({ sources }: { sources: RunSource[] }) {
           <strong>{s.source_id}</strong> ({t('runs.profile')} {s.profile_id}):{' '}
           {t(`runs.${statusOf(s)}`)}
           {s.skipped && ` (${s.skipped})`}.{' '}
+          {s.skippedProfiles &&
+            `${t(
+              s.skippedProfiles === 1
+                ? 'runs.skippedProfiles.one'
+                : 'runs.skippedProfiles',
+            ).replace('{n}', String(s.skippedProfiles))}. `}
           {(['found', 'new', 'duplicates', 'discarded', 'approved'] as const)
             .map((key) => `${t(`runs.${key}`)} ${s[key]}`)
             .join(', ')}

@@ -10,7 +10,8 @@ export interface RunSource {
   duplicates: number;
   discarded: number;
   approved: number;
-  skipped?: 'min-interval' | 'daily-limit';
+  skipped?: 'min-interval' | 'daily-limit' | 'blocked';
+  skippedProfiles?: number;
   error?: string;
 }
 

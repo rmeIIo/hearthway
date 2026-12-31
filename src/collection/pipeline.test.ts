@@ -274,6 +274,7 @@ describe('runCollection', () => {
   test('stops a blocked source for the run and keeps the others', async () => {
     profile('inline', 'fake');
     profile('inline');
+    profile('inline');
     const fetch = vi.fn(async (url: string) =>
       url === FAKE_URL
         ? new Response(response)
@@ -302,7 +303,13 @@ describe('runCollection', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(summary.sources).toMatchObject([
       { source_id: 'inline', status: 'failed', attempts: 1 },
-      { source_id: 'inline', status: 'ok', attempts: 0, skipped: 'blocked' },
+      {
+        source_id: 'inline',
+        status: 'ok',
+        attempts: 0,
+        skipped: 'blocked',
+        skippedProfiles: 2,
+      },
       { source_id: 'fake', status: 'ok', new: 2 },
     ]);
     expect(summary.sources[0]?.error).toContain('HTTP 429');
@@ -333,8 +340,9 @@ describe('runCollection', () => {
     clock += 60_000;
     const { summary } = await run(connector);
     expect(collect).not.toHaveBeenCalled();
-    const skipped = { status: 'ok', attempts: 0, skipped: 'blocked' };
-    expect(summary.sources).toMatchObject([skipped, skipped]);
+    expect(summary.sources).toMatchObject([
+      { status: 'ok', attempts: 0, skipped: 'blocked', skippedProfiles: 2 },
+    ]);
     expect(summary.sources.some((s) => s.error)).toBe(false);
 
     clock += 60_000;

@@ -46,6 +46,8 @@ export interface SourceSummary {
   approved: number;
   matched?: number;
   skipped?: SkipReason;
+  // A blocked source has one entry: how many profiles it stands for.
+  skippedProfiles?: number;
   error?: string;
 }
 
@@ -339,8 +341,13 @@ export async function runCollection(
       const ordered = connector.queue
         ? stalestFirst(profiles, connector.id)
         : profiles;
+      let blockedEntry: SourceSummary | undefined;
       for (const profile of ordered) {
         if (!profile.source_ids.includes(connector.id)) continue;
+        if (blockedEntry) {
+          blockedEntry.skippedProfiles! += 1;
+          continue;
+        }
         const entry: SourceSummary = {
           profile_id: profile.id,
           source_id: connector.id,
@@ -370,6 +377,10 @@ export async function runCollection(
           source.complete = false;
           if (error instanceof SourceLimitError) {
             entry.skipped = error.reason;
+            if (error.reason === 'blocked') {
+              entry.skippedProfiles = 1;
+              blockedEntry = entry;
+            }
           } else {
             entry.status = 'failed';
             addError(entry, message(error));
