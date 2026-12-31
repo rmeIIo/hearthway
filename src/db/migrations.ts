@@ -174,4 +174,9 @@ export const migrations: Migration[] = [
     name: 'source_blocked_until',
     sql: 'ALTER TABLE source ADD COLUMN blocked_until TEXT;',
   },
+  {
+    version: 9,
+    name: 'source_block_count',
+    sql: 'ALTER TABLE source ADD COLUMN block_count INTEGER NOT NULL DEFAULT 0;',
+  },
 ];

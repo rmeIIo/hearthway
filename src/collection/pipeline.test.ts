@@ -363,6 +363,25 @@ describe('runCollection', () => {
     expect(ahead).toBeLessThanOrEqual(seconds);
   });
 
+  test('grows the cooldown of repeated blocks until a search works', async () => {
+    profile('inline');
+    const block = async () => {
+      // Past the previous cooldown.
+      clock += 25 * 3600_000;
+      await run(inline({ policy: unlimited, collect: throttled() }));
+      const ahead = Date.parse(String(blockedUntil())) - clock;
+      return Math.round(ahead / 3600_000);
+    };
+
+    const hours = [];
+    for (let i = 0; i < 5; i++) hours.push(await block());
+    expect(hours).toEqual([1, 4, 12, 24, 24]);
+
+    clock += 25 * 3600_000;
+    await run(inline({ policy: unlimited }));
+    expect(await block()).toBe(1);
+  });
+
   test('keeps the block of a 429 on describe', async () => {
     profile('inline');
     await run(

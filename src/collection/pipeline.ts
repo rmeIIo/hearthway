@@ -24,8 +24,9 @@ import { withRetry } from './retry.js';
 
 type SkipReason = 'min-interval' | 'daily-limit' | 'blocked';
 
-// Cooldown of a block that came without a Retry-After.
-const BLOCK_SECONDS = 60 * 60;
+// Cooldowns of a block without a Retry-After, by how many came in a row since
+// the last successful search; the last one is the cap.
+const BLOCK_SECONDS = [1, 4, 12, 24].map((hours) => hours * 60 * 60);
 
 class SourceLimitError extends Error {
   constructor(readonly reason: SkipReason) {
@@ -113,12 +114,19 @@ export async function runCollection(
 
   function markBlocked(sourceId: string, { retryAfter }: RateLimitError) {
     blocked.add(sourceId);
-    // Capped at a year: a huge header would overflow the Date.
-    const seconds = Math.min(retryAfter ?? BLOCK_SECONDS, 365 * 24 * 60 * 60);
-    db.prepare('UPDATE source SET blocked_until = ? WHERE id = ?').run(
-      new Date(now().getTime() + seconds * 1000).toISOString(),
-      sourceId,
+    const count = Number(
+      db.prepare('SELECT block_count FROM source WHERE id = ?').get(sourceId)
+        ?.block_count,
     );
+    // Capped at a year: a huge header would overflow the Date.
+    const seconds = Math.min(
+      retryAfter ?? BLOCK_SECONDS[Math.min(count, BLOCK_SECONDS.length - 1)]!,
+      365 * 24 * 60 * 60,
+    );
+    db.prepare(
+      `UPDATE source SET blocked_until = ?, block_count = block_count + 1
+        WHERE id = ?`,
+    ).run(new Date(now().getTime() + seconds * 1000).toISOString(), sourceId);
   }
 
   // Enforces the source policy, then records the call about to be made.
@@ -235,6 +243,9 @@ export async function runCollection(
       }
       throw error;
     }
+    db.prepare('UPDATE source SET block_count = 0 WHERE id = ?').run(
+      connector.id,
+    );
     entry.found = candidates.length;
 
     for (const candidate of candidates) {
