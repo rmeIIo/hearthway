@@ -22,10 +22,11 @@ import {
 import { detectLang } from './lang.js';
 import { withRetry } from './retry.js';
 
-type SkipReason = 'min-interval' | 'daily-limit' | 'blocked';
+type SkipReason = 'min-interval' | 'daily-limit' | 'run-limit' | 'blocked';
 
-// Cooldown of a block that came without a Retry-After.
-const BLOCK_SECONDS = 60 * 60;
+// Cooldowns of a block without a Retry-After, by how many came in a row since
+// the last successful search; the last one is the cap.
+const BLOCK_SECONDS = [1, 4, 12, 24].map((hours) => hours * 60 * 60);
 
 class SourceLimitError extends Error {
   constructor(readonly reason: SkipReason) {
@@ -46,6 +47,9 @@ export interface SourceSummary {
   approved: number;
   matched?: number;
   skipped?: SkipReason;
+  // A blocked source, or one out of run budget, has one entry: how many
+  // profiles it stands for.
+  skippedProfiles?: number;
   error?: string;
 }
 
@@ -85,15 +89,18 @@ export async function runCollection(
     match,
   }: Options,
 ): Promise<{ runId: number; summary: RunSummary }> {
+  const startedAt = now().toISOString();
   const runId = Number(
     db
       .prepare('INSERT INTO run ("trigger", started_at) VALUES (?, ?)')
-      .run(trigger, now().toISOString()).lastInsertRowid,
+      .run(trigger, startedAt).lastInsertRowid,
   );
   const summary: RunSummary = { sources: [] };
   // Sources that blocked us: no further calls in this run, even if the
   // cooldown stored in `source.blocked_until` expires before it ends.
   const blocked = new Set<string>();
+  // `collect` calls of this run by source, for `runLimit`.
+  const runCalls = new Map<string, number>();
   const retryable = (error: unknown) =>
     !(error instanceof RateLimitError) && !(error instanceof SourceLimitError);
 
@@ -106,17 +113,24 @@ export async function runCollection(
     entry: SourceSummary;
   }[] = [];
 
-  // What each source returned. An incomplete source says nothing about absence.
-  const bySource = new Map<string, { seen: Set<number>; complete: boolean }>();
+  // The job ids each source returned.
+  const bySource = new Map<string, Set<number>>();
 
   function markBlocked(sourceId: string, { retryAfter }: RateLimitError) {
     blocked.add(sourceId);
-    // Capped at a year: a huge header would overflow the Date.
-    const seconds = Math.min(retryAfter ?? BLOCK_SECONDS, 365 * 24 * 60 * 60);
-    db.prepare('UPDATE source SET blocked_until = ? WHERE id = ?').run(
-      new Date(now().getTime() + seconds * 1000).toISOString(),
-      sourceId,
+    const count = Number(
+      db.prepare('SELECT block_count FROM source WHERE id = ?').get(sourceId)
+        ?.block_count,
     );
+    // Capped at a year: a huge header would overflow the Date.
+    const seconds = Math.min(
+      retryAfter ?? BLOCK_SECONDS[Math.min(count, BLOCK_SECONDS.length - 1)]!,
+      365 * 24 * 60 * 60,
+    );
+    db.prepare(
+      `UPDATE source SET blocked_until = ?, block_count = block_count + 1
+        WHERE id = ?`,
+    ).run(new Date(now().getTime() + seconds * 1000).toISOString(), sourceId);
   }
 
   // Enforces the source policy, then records the call about to be made.
@@ -154,8 +168,8 @@ export async function runCollection(
     if (left > 0) await sleep(Math.min(left, interval) + 100);
   }
 
-  // Stalest first; never collected profiles lead, in id order.
-  function stalestFirst(profiles: SearchProfile[], sourceId: string) {
+  // Start of the last recorded run that searched each profile with success.
+  function lastSearched(sourceId: string) {
     const rows = db
       .prepare(
         `SELECT e.value ->> 'profile_id' AS id, MAX(run.started_at) AS at
@@ -165,10 +179,53 @@ export async function runCollection(
           GROUP BY 1`,
       )
       .all(sourceId);
-    const at = new Map(rows.map((r) => [Number(r.id), String(r.at)]));
+    return new Map(rows.map((r) => [Number(r.id), String(r.at)]));
+  }
+
+  // Stalest first; never collected profiles lead, in id order.
+  function stalestFirst(profiles: SearchProfile[], sourceId: string) {
+    const at = lastSearched(sourceId);
     return [...profiles].sort((a, b) =>
       (at.get(a.id) ?? '').localeCompare(at.get(b.id) ?? ''),
     );
+  }
+
+  // A rotation goes from one count of missing jobs to the next: it ends once
+  // every profile of the source was searched, however many runs that takes.
+  function reconcile(
+    sourceId: string,
+    seen: Set<number>,
+    profiles: SearchProfile[],
+  ) {
+    const since = String(
+      db
+        .prepare(
+          `UPDATE source
+            SET rotation_started_at = COALESCE(rotation_started_at, ?)
+            WHERE id = ? RETURNING rotation_started_at AS at`,
+        )
+        .get(startedAt, sourceId)?.at,
+    );
+    // This run is not recorded yet.
+    const searched = lastSearched(sourceId);
+    for (const entry of summary.sources) {
+      if (
+        entry.source_id === sourceId &&
+        entry.status === 'ok' &&
+        !entry.skipped
+      ) {
+        searched.set(entry.profile_id, startedAt);
+      }
+    }
+    const complete = profiles
+      .filter((profile) => profile.source_ids.includes(sourceId))
+      .every((profile) => (searched.get(profile.id) ?? '') >= since);
+    reconcileSource(db, { sourceId, seen, complete, since, now });
+    if (complete) {
+      db.prepare(
+        'UPDATE source SET rotation_started_at = NULL WHERE id = ?',
+      ).run(sourceId);
+    }
   }
 
   async function collectSource(
@@ -207,8 +264,14 @@ export async function runCollection(
     try {
       candidates = await withRetry(
         async () => {
+          // Before waiting: a spent budget must not cost an interval.
+          const calls = runCalls.get(connector.id) ?? 0;
+          if (calls >= (connector.runLimit ?? Infinity)) {
+            throw new SourceLimitError('run-limit');
+          }
           if (connector.queue) await waitTurn(connector);
           reserveCall(connector);
+          runCalls.set(connector.id, calls + 1);
           entry.attempts++;
           try {
             return await connector.collect(profile, ctx);
@@ -233,6 +296,9 @@ export async function runCollection(
       }
       throw error;
     }
+    db.prepare('UPDATE source SET block_count = 0 WHERE id = ?').run(
+      connector.id,
+    );
     entry.found = candidates.length;
 
     for (const candidate of candidates) {
@@ -339,8 +405,14 @@ export async function runCollection(
       const ordered = connector.queue
         ? stalestFirst(profiles, connector.id)
         : profiles;
+      // Stands for every profile left once the source is done for this run.
+      let lastEntry: SourceSummary | undefined;
       for (const profile of ordered) {
         if (!profile.source_ids.includes(connector.id)) continue;
+        if (lastEntry) {
+          lastEntry.skippedProfiles! += 1;
+          continue;
+        }
         const entry: SourceSummary = {
           profile_id: profile.id,
           source_id: connector.id,
@@ -353,23 +425,17 @@ export async function runCollection(
           approved: 0,
         };
         summary.sources.push(entry);
-        const source = bySource.get(connector.id) ?? {
-          seen: new Set<number>(),
-          complete: true,
-        };
-        bySource.set(connector.id, source);
+        const seen = bySource.get(connector.id) ?? new Set<number>();
+        bySource.set(connector.id, seen);
         try {
-          await collectSource(
-            profile,
-            connector,
-            discardReason,
-            entry,
-            source.seen,
-          );
+          await collectSource(profile, connector, discardReason, entry, seen);
         } catch (error) {
-          source.complete = false;
           if (error instanceof SourceLimitError) {
             entry.skipped = error.reason;
+            if (error.reason === 'blocked' || error.reason === 'run-limit') {
+              entry.skippedProfiles = 1;
+              lastEntry = entry;
+            }
           } else {
             entry.status = 'failed';
             addError(entry, message(error));
@@ -377,8 +443,8 @@ export async function runCollection(
         }
       }
     }
-    for (const [sourceId, { seen, complete }] of bySource) {
-      if (complete) reconcileSource(db, { sourceId, seen, now });
+    for (const [sourceId, seen] of bySource) {
+      reconcile(sourceId, seen, profiles);
     }
     if (match) await matchApproved(match);
   } catch (error) {

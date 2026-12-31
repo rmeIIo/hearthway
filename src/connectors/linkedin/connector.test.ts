@@ -42,10 +42,17 @@ describe('linkedinConnector', () => {
     expect(delays).toEqual([]);
     clock.time += 5000;
     await run();
-    expect(delays).toEqual([15000]);
+    expect(delays).toEqual([55000]);
     clock.time += 60000;
     await run();
-    expect(delays).toEqual([15000, 0]);
+    expect(delays).toEqual([55000, 0]);
+  });
+
+  test('keeps a low volume and pace', () => {
+    expect(setup().connector).toMatchObject({
+      policy: { minIntervalSeconds: 60, dailyLimit: 30 },
+      runLimit: 5,
+    });
   });
 
   test('asks for a browser user agent', () => {
