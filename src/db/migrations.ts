@@ -169,4 +169,9 @@ export const migrations: Migration[] = [
     sql: `ALTER TABLE resume ADD COLUMN style_accepted INTEGER NOT NULL DEFAULT 0
       CHECK (style_accepted IN (0, 1));`,
   },
+  {
+    version: 8,
+    name: 'source_blocked_until',
+    sql: 'ALTER TABLE source ADD COLUMN blocked_until TEXT;',
+  },
 ];

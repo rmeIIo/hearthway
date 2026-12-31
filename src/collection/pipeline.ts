@@ -22,7 +22,10 @@ import {
 import { detectLang } from './lang.js';
 import { withRetry } from './retry.js';
 
-type SkipReason = 'min-interval' | 'daily-limit';
+type SkipReason = 'min-interval' | 'daily-limit' | 'blocked';
+
+// Cooldown of a block that came without a Retry-After.
+const BLOCK_SECONDS = 60 * 60;
 
 class SourceLimitError extends Error {
   constructor(readonly reason: SkipReason) {
@@ -88,8 +91,9 @@ export async function runCollection(
       .run(trigger, now().toISOString()).lastInsertRowid,
   );
   const summary: RunSummary = { sources: [] };
-  // Sources that blocked us: no further calls until the next run.
-  const blocked = new Map<string, RateLimitError>();
+  // Sources that blocked us: no further calls in this run, even if the
+  // cooldown stored in `source.blocked_until` expires before it ends.
+  const blocked = new Set<string>();
   const retryable = (error: unknown) =>
     !(error instanceof RateLimitError) && !(error instanceof SourceLimitError);
 
@@ -104,6 +108,16 @@ export async function runCollection(
 
   // What each source returned. An incomplete source says nothing about absence.
   const bySource = new Map<string, { seen: Set<number>; complete: boolean }>();
+
+  function markBlocked(sourceId: string, { retryAfter }: RateLimitError) {
+    blocked.add(sourceId);
+    // Capped at a year: a huge header would overflow the Date.
+    const seconds = Math.min(retryAfter ?? BLOCK_SECONDS, 365 * 24 * 60 * 60);
+    db.prepare('UPDATE source SET blocked_until = ? WHERE id = ?').run(
+      new Date(now().getTime() + seconds * 1000).toISOString(),
+      sourceId,
+    );
+  }
 
   // Enforces the source policy, then records the call about to be made.
   // Only `collect` counts; `describe` calls are not limited.
@@ -144,8 +158,15 @@ export async function runCollection(
           min_interval_seconds = excluded.min_interval_seconds`,
     ).run(connector.id, connector.policy.minIntervalSeconds);
 
-    const block = blocked.get(connector.id);
-    if (block) throw block;
+    const until = db
+      .prepare('SELECT blocked_until FROM source WHERE id = ?')
+      .get(connector.id)?.blocked_until;
+    if (
+      blocked.has(connector.id) ||
+      (typeof until === 'string' && Date.parse(until) > now().getTime())
+    ) {
+      throw new SourceLimitError('blocked');
+    }
     const ctx: ConnectorContext = fetchText
       ? { fetchText }
       : createHttpContext({ sourceId: connector.id });
@@ -172,7 +193,7 @@ export async function runCollection(
         },
       );
     } catch (error) {
-      if (error instanceof RateLimitError) blocked.set(connector.id, error);
+      if (error instanceof RateLimitError) markBlocked(connector.id, error);
       // A limit hit on a retry must not hide why the source was failing.
       if (error instanceof SourceLimitError && failure) {
         entry.skipped = error.reason;
@@ -219,7 +240,7 @@ export async function runCollection(
           });
         } catch (error) {
           if (error instanceof RateLimitError) {
-            blocked.set(connector.id, error);
+            markBlocked(connector.id, error);
           }
           addError(entry, `describe ${job.url}: ${message(error)}`);
         }
@@ -255,7 +276,7 @@ export async function runCollection(
           return await connector.describe(found, ctx);
         } catch (error) {
           if (error instanceof RateLimitError) {
-            blocked.set(connector.id, error);
+            markBlocked(connector.id, error);
           }
           throw error;
         }

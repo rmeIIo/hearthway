@@ -53,8 +53,9 @@ seconds after the previous search is skipped in that run.
 ### When LinkedIn blocks
 
 If LinkedIn answers with HTTP 403, 429 or 999, Hearthway does not retry and makes
-no more calls to LinkedIn in that run. The run shows the error, and collection
-resumes on the next scheduled run.
+no more calls to LinkedIn for the time its `Retry-After` header asks, or 60
+minutes without one. The run shows the error once; other searches, in that run
+and later ones, show as skipped with `blocked`.
 
 A sign-in page returned as a normal answer (HTTP 200) is handled as an ordinary
 failure instead: the search is tried up to 3 times, at least 20 seconds apart,
@@ -99,5 +100,5 @@ limit is skipped, not queued: the **Runs** page shows `min-interval` or
 `daily-limit`. So with several Remotive profiles, only the first one usually runs
 in each collection, and four searches a day are shared by all of them.
 
-If Remotive answers with HTTP 403 or 429, Hearthway does not retry and makes no
-more calls to Remotive in that run.
+If Remotive answers with HTTP 403 or 429, Hearthway does not retry and pauses
+Remotive the same way as [LinkedIn](#when-linkedin-blocks).

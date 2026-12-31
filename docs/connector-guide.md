@@ -74,8 +74,8 @@ restarts:
 ### Blocks
 
 `ctx.fetchText` throws `RateLimitError` on HTTP 403, 429 or 999. Do not catch it.
-The pipeline does not retry it and makes no further calls to that source in the
-current run; it tries again on the next run.
+The pipeline does not retry it and makes no further calls to that source for
+`retryAfter` seconds, or 60 minutes without it, across runs.
 
 If a source reports a block some other way, such as a login page with status 200,
 throw it yourself: `throw new RateLimitError('example', 429)`.
