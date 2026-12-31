@@ -50,6 +50,8 @@ export interface Connector {
   // Collect every profile: wait out the interval instead of skipping, and
   // start with the profiles collected longest ago.
   queue?: boolean;
+  // Most `collect` calls in one run, retries included.
+  runLimit?: number;
   collect(
     search: SearchProfile,
     ctx: ConnectorContext,

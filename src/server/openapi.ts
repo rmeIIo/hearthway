@@ -234,7 +234,7 @@ const schemas: Record<string, Json> = {
       matched: integer,
       skipped: {
         type: 'string',
-        enum: ['min-interval', 'daily-limit', 'blocked'],
+        enum: ['min-interval', 'daily-limit', 'run-limit', 'blocked'],
       },
       skippedProfiles: integer,
       error: string,

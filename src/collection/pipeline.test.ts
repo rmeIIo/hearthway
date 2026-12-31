@@ -250,6 +250,51 @@ describe('runCollection', () => {
     expect(called).toEqual([ids[1], ids[2], ids[0]]);
   });
 
+  test('a run stops at the source run limit and the next one goes on', async () => {
+    const ids = Array.from({ length: 27 }, () => profile('inline').id);
+    const called: number[] = [];
+    const connector = inline({
+      queue: true,
+      runLimit: 5,
+      collect: async (search) => {
+        called.push(search.id);
+        return [];
+      },
+    });
+    const { summary } = await run(connector);
+
+    expect(called).toEqual(ids.slice(0, 5));
+    expect(summary.sources).toHaveLength(6);
+    expect(summary.sources[5]).toMatchObject({
+      status: 'ok',
+      attempts: 0,
+      skipped: 'run-limit',
+      skippedProfiles: 22,
+    });
+
+    called.length = 0;
+    clock += 60_000;
+    await run(connector);
+    expect(called).toEqual(ids.slice(5, 10));
+  });
+
+  test('retries count towards the run limit', async () => {
+    profile('inline');
+    profile('inline');
+    const collect = vi.fn(async (): Promise<JobCandidate[]> => {
+      throw new Error('boom');
+    });
+    const { summary } = await run(
+      inline({ queue: true, runLimit: 2, collect }),
+    );
+
+    expect(collect).toHaveBeenCalledTimes(2);
+    expect(summary.sources).toMatchObject([
+      { status: 'failed', error: 'boom', skipped: 'run-limit' },
+      { status: 'ok', skipped: 'run-limit', skippedProfiles: 1 },
+    ]);
+  });
+
   test('skips a source over its daily limit until the next day', async () => {
     profile('inline');
     const collect = vi.fn(async () => [job]);

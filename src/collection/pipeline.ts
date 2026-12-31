@@ -22,7 +22,7 @@ import {
 import { detectLang } from './lang.js';
 import { withRetry } from './retry.js';
 
-type SkipReason = 'min-interval' | 'daily-limit' | 'blocked';
+type SkipReason = 'min-interval' | 'daily-limit' | 'run-limit' | 'blocked';
 
 // Cooldowns of a block without a Retry-After, by how many came in a row since
 // the last successful search; the last one is the cap.
@@ -47,7 +47,8 @@ export interface SourceSummary {
   approved: number;
   matched?: number;
   skipped?: SkipReason;
-  // A blocked source has one entry: how many profiles it stands for.
+  // A blocked source, or one out of run budget, has one entry: how many
+  // profiles it stands for.
   skippedProfiles?: number;
   error?: string;
 }
@@ -97,6 +98,8 @@ export async function runCollection(
   // Sources that blocked us: no further calls in this run, even if the
   // cooldown stored in `source.blocked_until` expires before it ends.
   const blocked = new Set<string>();
+  // `collect` calls of this run by source, for `runLimit`.
+  const runCalls = new Map<string, number>();
   const retryable = (error: unknown) =>
     !(error instanceof RateLimitError) && !(error instanceof SourceLimitError);
 
@@ -217,8 +220,14 @@ export async function runCollection(
     try {
       candidates = await withRetry(
         async () => {
+          // Before waiting: a spent budget must not cost an interval.
+          const calls = runCalls.get(connector.id) ?? 0;
+          if (calls >= (connector.runLimit ?? Infinity)) {
+            throw new SourceLimitError('run-limit');
+          }
           if (connector.queue) await waitTurn(connector);
           reserveCall(connector);
+          runCalls.set(connector.id, calls + 1);
           entry.attempts++;
           try {
             return await connector.collect(profile, ctx);
@@ -352,11 +361,12 @@ export async function runCollection(
       const ordered = connector.queue
         ? stalestFirst(profiles, connector.id)
         : profiles;
-      let blockedEntry: SourceSummary | undefined;
+      // Stands for every profile left once the source is done for this run.
+      let lastEntry: SourceSummary | undefined;
       for (const profile of ordered) {
         if (!profile.source_ids.includes(connector.id)) continue;
-        if (blockedEntry) {
-          blockedEntry.skippedProfiles! += 1;
+        if (lastEntry) {
+          lastEntry.skippedProfiles! += 1;
           continue;
         }
         const entry: SourceSummary = {
@@ -388,9 +398,9 @@ export async function runCollection(
           source.complete = false;
           if (error instanceof SourceLimitError) {
             entry.skipped = error.reason;
-            if (error.reason === 'blocked') {
+            if (error.reason === 'blocked' || error.reason === 'run-limit') {
               entry.skippedProfiles = 1;
-              blockedEntry = entry;
+              lastEntry = entry;
             }
           } else {
             entry.status = 'failed';
