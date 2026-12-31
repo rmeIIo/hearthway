@@ -33,6 +33,18 @@ describe('createHttpContext', () => {
     });
   });
 
+  test('sends the given user agent', async () => {
+    const fetch = respond(200);
+    await createHttpContext({
+      sourceId: 'fake',
+      userAgent: 'Browser/1.0',
+      fetch,
+    }).fetchText(url);
+    expect(fetch.mock.calls[0]?.[1]?.headers).toMatchObject({
+      'User-Agent': 'Browser/1.0',
+    });
+  });
+
   test.each<[number, Record<string, string>, number | undefined]>([
     [429, { 'Retry-After': '120' }, 120],
     [429, {}, undefined],

@@ -45,6 +45,11 @@ export interface ConnectorContext {
 export interface Connector {
   id: string;
   policy: SourcePolicy;
+  // Sent instead of `hearthway-connector`.
+  userAgent?: string;
+  // Collect every profile: wait out the interval instead of skipping, and
+  // start with the profiles collected longest ago.
+  queue?: boolean;
   collect(
     search: SearchProfile,
     ctx: ConnectorContext,

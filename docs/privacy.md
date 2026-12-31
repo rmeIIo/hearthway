@@ -19,8 +19,9 @@ The app makes outgoing requests in four cases only.
 | You ask it to read a job URL you pasted | The site in that URL | A request for that page. |
 | A scheduled collection finds jobs above the threshold, if you set a [notification URL](install.md#notifications) | Your webhook or ntfy server | Each job's title, company, location, score and apply link. The webhook also gets the threshold and the job's local ID. |
 
-As with any web request, the other side also sees your IP address. Requests for
-job pages identify themselves as `hearthway-connector`.
+As with any web request, the other side also sees your IP address. Scheduled
+LinkedIn collection sends a web browser's user-agent; other requests for job
+pages identify themselves as `hearthway-connector`.
 
 Opening an apply link is your browser visiting that site, like any other link.
 

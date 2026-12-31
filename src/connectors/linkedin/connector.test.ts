@@ -48,6 +48,10 @@ describe('linkedinConnector', () => {
     expect(delays).toEqual([15000, 0]);
   });
 
+  test('asks for a browser user agent', () => {
+    expect(setup().connector.userAgent).toMatch(/^Mozilla\/5\.0/);
+  });
+
   test('makes no call for a blank keyword', async () => {
     const { connector } = setup();
     await expect(

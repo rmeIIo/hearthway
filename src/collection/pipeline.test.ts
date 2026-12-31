@@ -191,6 +191,65 @@ describe('runCollection', () => {
     });
   });
 
+  test('a queued source waits out the interval instead of skipping', async () => {
+    profile('inline');
+    profile('inline');
+    profile('inline');
+    const collect = vi.fn(async () => [job]);
+    const sleep = vi.fn(async (ms: number) => {
+      clock += ms;
+    });
+    const { summary } = await runCollection(db, {
+      trigger: 'test',
+      dataDir,
+      connectors: [
+        inline({
+          collect,
+          queue: true,
+          policy: {
+            minIntervalSeconds: 20,
+            dailyLimit: 10,
+            attribution: null,
+          },
+        }),
+      ],
+      now: () => new Date((clock += 1000)),
+      sleep,
+    });
+
+    expect(collect).toHaveBeenCalledTimes(3);
+    expect(summary.sources.some((s) => s.skipped)).toBe(false);
+    expect(sleep).toHaveBeenCalledTimes(2);
+    for (const [ms] of sleep.mock.calls) {
+      expect(ms).toBeGreaterThan(15_000);
+      expect(ms).toBeLessThanOrEqual(20_100);
+    }
+  });
+
+  test('a queued source starts with the profiles collected longest ago', async () => {
+    const ids = [1, 2, 3].map(() => profile('inline').id);
+    const called: number[] = [];
+    let blockAt: number | undefined = ids[1];
+    const connector = inline({
+      queue: true,
+      collect: async (search) => {
+        called.push(search.id);
+        if (search.id === blockAt) {
+          throw new RateLimitError('inline', 429, 120);
+        }
+        return [];
+      },
+    });
+    await run(connector);
+    expect(called).toEqual([ids[0], ids[1]]);
+
+    called.length = 0;
+    blockAt = undefined;
+    clock += 120_000;
+    await run(connector);
+    expect(called).toEqual([ids[1], ids[2], ids[0]]);
+  });
+
   test('skips a source over its daily limit until the next day', async () => {
     profile('inline');
     const collect = vi.fn(async () => [job]);
@@ -243,11 +302,11 @@ describe('runCollection', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(summary.sources).toMatchObject([
       { source_id: 'inline', status: 'failed', attempts: 1 },
-      { source_id: 'fake', status: 'ok', new: 2 },
       { source_id: 'inline', status: 'ok', attempts: 0, skipped: 'blocked' },
+      { source_id: 'fake', status: 'ok', new: 2 },
     ]);
     expect(summary.sources[0]?.error).toContain('HTTP 429');
-    expect(summary.sources[2]?.error).toBeUndefined();
+    expect(summary.sources[1]?.error).toBeUndefined();
     expect(blockedUntil()).toBeTruthy();
   });
 
