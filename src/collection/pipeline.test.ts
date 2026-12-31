@@ -4,7 +4,11 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Connector, JobCandidate } from '../connectors/types.js';
+import {
+  RateLimitError,
+  type Connector,
+  type JobCandidate,
+} from '../connectors/types.js';
 import { runMigrations } from '../db/migrate.js';
 import type { LlmClient } from '../llm/client.js';
 import { createSearchProfile } from '../search-profiles/store.js';
@@ -240,9 +244,69 @@ describe('runCollection', () => {
     expect(summary.sources).toMatchObject([
       { source_id: 'inline', status: 'failed', attempts: 1 },
       { source_id: 'fake', status: 'ok', new: 2 },
-      { source_id: 'inline', status: 'failed', attempts: 0 },
+      { source_id: 'inline', status: 'ok', attempts: 0, skipped: 'blocked' },
     ]);
-    expect(summary.sources[0]?.error).toContain('blocked');
+    expect(summary.sources[0]?.error).toContain('HTTP 429');
+    expect(summary.sources[2]?.error).toBeUndefined();
+    expect(blockedUntil()).toBeTruthy();
+  });
+
+  const blockedUntil = () =>
+    db.prepare("SELECT blocked_until FROM source WHERE id = 'inline'").get()
+      ?.blocked_until;
+  const unlimited = {
+    minIntervalSeconds: 0,
+    dailyLimit: 10,
+    attribution: null,
+  };
+  const throttled = (retryAfter?: number) =>
+    vi.fn(async (): Promise<JobCandidate[]> => {
+      throw new RateLimitError('inline', 429, retryAfter);
+    });
+
+  test('does not call a blocked source again until the cooldown ends', async () => {
+    profile('inline');
+    profile('inline');
+    await run(inline({ policy: unlimited, collect: throttled(120) }));
+    const collect = vi.fn(async () => [job]);
+    const connector = inline({ policy: unlimited, collect });
+
+    clock += 60_000;
+    const { summary } = await run(connector);
+    expect(collect).not.toHaveBeenCalled();
+    const skipped = { status: 'ok', attempts: 0, skipped: 'blocked' };
+    expect(summary.sources).toMatchObject([skipped, skipped]);
+    expect(summary.sources.some((s) => s.error)).toBe(false);
+
+    clock += 60_000;
+    await run(connector);
+    expect(collect).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    [120, 120],
+    [undefined, 3600],
+  ])('blocks for Retry-After %s: %i seconds', async (retryAfter, seconds) => {
+    profile('inline');
+    await run(inline({ collect: throttled(retryAfter) }));
+
+    // The fake clock moves a second on each read.
+    const ahead = (Date.parse(String(blockedUntil())) - clock) / 1000;
+    expect(ahead).toBeGreaterThan(seconds - 5);
+    expect(ahead).toBeLessThanOrEqual(seconds);
+  });
+
+  test('keeps the block of a 429 on describe', async () => {
+    profile('inline');
+    await run(
+      inline({
+        describe: async () => {
+          throw new RateLimitError('inline', 429);
+        },
+      }),
+    );
+
+    expect(blockedUntil()).toBeTruthy();
   });
 
   const settings = (complete: LlmClient['complete']) => ({
